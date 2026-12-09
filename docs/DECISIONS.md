@@ -26,3 +26,57 @@ One line each: decision — reason. Spec = docs/SPEC.md. Agents report theirs; t
 - Sim device clock = host wall clock — sims and server run on one machine; skew injection is out of scope.
 - `make up` runs the full stack; `make infra` runs only emqx + db with hooks pointed at a host server — fast backend iteration.
 - EMQX 5.8.6 — the last Apache-licensed 5.x line.
+
+## Wave 1 — device core (A)
+- The E8v3 drops its coils after 1 s without Modbus traffic (`e8_safe_timeout_s`) — fail-safe; check this on the real board.
+- The FAULT relief valve stays open after `t_relief` until DI1 shows the pump stopped; closing a zone is refused while R6 or DI1 is on — a welded contactor must never run against a closed outlet.
+- Overpressure usually latches as `pressure_switch` (4.5 bar mechanical switch, ~0.68 s) before the fw trip (4.0 bar for 400 ms) — both Khẩn, pump off ≤ 1 s.
+- With the pump off, a closed line leaks slowly (τ 20 s) — otherwise the pressure switch could never reset after a deadhead.
+- Pressure after the pump drops with filter clog; suction stops above ~50 % clog and low pressure trips around 60 %.
+- DI safety faults and overpressure latch in Manual mode too; contactor-mismatch is checked in Auto only, idle included.
+- A scheduled job that came due before boot is never started; one that comes due during a short wait condition (busy, pressure not idle, interlock) waits ≤ 5 min; other reasons fail it at once with `job_done{failed}`.
+- Greenhouses and dosing pairs missing from config are invalid, as are greenhouse numbers above the physical count — the server must send the full lists.
+- A broken pressure sensor while idle is a warning; while pumping it latches.
+- Acks are buffered offline like events. Seq is persisted as a high-water mark in blocks of 1000 (a flash-wear pattern; gaps allowed).
+- `reset_fault` is refused while DI1 shows the pump running uncommanded, while pressure > `p_trip`, or during relief.
+- Switching to Manual turns every fw output off except R7.
+- `RequestRelay` uses 1-based channels; R7 is refused (fault logic owns it); spares are free; other requests during a job get `busy`, except closing a zone, which gets `pump_running`.
+
+## Wave 1 — backend (B)
+- HTTP starts before MQTT — EMQX authenticates the backend's own client through the hook.
+- DB writes are batched every 250 ms or 500 rows with `ON CONFLICT DO NOTHING`; status/ack/event DB work runs on one serial worker so paho never blocks.
+- Assign sends only `set_config`; `sync_schedule` follows the device's next status (the version-behind rule) — avoids a duplicate send.
+- An older replayed telemetry is stored but never overwrites the live state.
+- The LWT flips only `online`; mode, state and fault are kept.
+- When the DB is down, a fully failed batch is kept for retry (cap 50k rows); a full 20k queue drops new rows with an error log.
+- A WS client is cut off at 1024 queued messages, since non-telemetry messages are never dropped.
+- `active_greenhouse_no` comes from the first energized zone bit in the latest telemetry.
+- Added the `jackc/puddle/v2` dependency — required by pgxpool and goose's pgx driver.
+
+## Wave 1 — management UI (C)
+- React Router v7 (`react-router`), ECharts through `echarts/core` with only the needed parts, one redraw per animation frame.
+- The Vite proxy keeps the browser's Host header (no `changeOrigin`) so the backend's WS origin check passes.
+- Telemetry merge dedupes by seq, else by device ts; replayed points fill the chart but never overwrite live readings or latency.
+- One shared WS with ref-counted subscriptions; after a reconnect it re-subscribes and refetches 15 min once to close the gap.
+- The selected farm is kept in localStorage; native `<dialog>`; `VITE_MOCK=1` dev mock, not in the production bundle.
+
+## Wave 1 — simulator runtime (D)
+- MQTT clean session: commands sent while offline are dropped (a late `run_now` must never run); the 30 s no-ack alarm covers it.
+- Process exit cuts the socket like a power loss, so the LWT fires.
+- `fw.hang` stops fw ticks while the physics keeps running; the hardware safety chain stays active.
+- A watchdog reset also drops the network, like a real chip reset.
+- Compare-panel numbers use the last telemetry the device produced; state/mode/bits/versions are compared live.
+- run-now-server finds the cluster via server-state and defaults to the farm's first recipe; the hub waits 12 s for that reply (3 s otherwise).
+- The hub refuses a duplicate peer id.
+
+## Wave 1 — simulator 3D UI (E)
+- three.js r187 vendored unmodified; an import map resolves `three` for the flat `vendor/three/addons/`.
+- Pressure labels show the controller's reading (from `ai_ma`); the mechanical gauge needle shows true plant pressure.
+- Dense labels use short titles (B1–B10 tanks, Q1–Q10 flowmeters, C1–C5 pairs); full names are in the tooltip and popover.
+- While dragging, the override slider sends every 120 ms so the server chart follows live (criterion 3).
+- In Auto, clicking a hand switch only shows a "Manual mode only" toast.
+- The UI clears its logs on WS (re)connect because the hub resends history; the selected device is kept in the URL hash.
+
+## Gate 1 (integration)
+- EMQX starts after the server (`depends_on: server healthy`) — EMQX marks the HTTP auth resource down if the hook is unreachable at boot and rechecks only every ~15 s; `make infra` uses `--no-deps`.
+- Healthchecks use 127.0.0.1 — `localhost` resolves to ::1 in Alpine, while Vite listens on IPv4.

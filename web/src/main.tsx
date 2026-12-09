@@ -1,0 +1,54 @@
+import { StrictMode, type ReactNode } from 'react'
+import { createRoot } from 'react-dom/client'
+import { createBrowserRouter, Navigate, RouterProvider } from 'react-router'
+import { QueryCache, QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
+import './i18n'
+import './index.css'
+import { api, ApiError } from './api/client'
+import { Layout } from './components/Layout'
+import { Login } from './pages/Login'
+import { Overview } from './pages/Overview'
+import { ClusterDetail } from './pages/ClusterDetail'
+import { Placeholder } from './pages/Placeholder'
+
+const queryClient = new QueryClient({
+  queryCache: new QueryCache({
+    onError: (e) => {
+      if (e instanceof ApiError && e.status === 401 && location.pathname !== '/login') location.assign('/login')
+    },
+  }),
+  defaultOptions: { queries: { retry: (n, e) => !(e instanceof ApiError && e.status < 500) && n < 2 } },
+})
+
+function RequireAuth({ children }: { children: ReactNode }) {
+  const me = useQuery({ queryKey: ['me'], queryFn: api.me, retry: false, staleTime: Infinity })
+  if (me.isPending) return null
+  if (me.isError) return <Navigate to="/login" replace />
+  return children
+}
+
+const router = createBrowserRouter([
+  { path: '/login', element: <Login /> },
+  {
+    element: <RequireAuth><Layout /></RequireAuth>,
+    children: [
+      { path: '/', element: <Overview /> },
+      { path: '/clusters/:id', element: <ClusterDetail /> },
+      { path: '/schedule', element: <Placeholder titleKey="nav.schedule" /> },
+      { path: '/recipes', element: <Placeholder titleKey="nav.recipes" /> },
+      { path: '/jobs', element: <Placeholder titleKey="nav.jobs" /> },
+      { path: '/alarms', element: <Placeholder titleKey="nav.alarms" /> },
+      { path: '*', element: <Navigate to="/" replace /> },
+    ],
+  },
+])
+
+if (import.meta.env.VITE_MOCK === '1') await import('./mock')
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>
+  </StrictMode>,
+)

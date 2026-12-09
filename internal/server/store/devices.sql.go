@@ -7,6 +7,7 @@ package store
 
 import (
 	"context"
+	"time"
 )
 
 const getDevice = `-- name: GetDevice :one
@@ -28,6 +29,40 @@ func (q *Queries) GetDevice(ctx context.Context, id string) (Device, error) {
 		&i.Online,
 	)
 	return i, err
+}
+
+const listDevices = `-- name: ListDevices :many
+SELECT id, claim_state, model, fw_version, greenhouses, mqtt_password_hash, first_seen, last_seen, online FROM devices ORDER BY first_seen
+`
+
+func (q *Queries) ListDevices(ctx context.Context) ([]Device, error) {
+	rows, err := q.db.Query(ctx, listDevices)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Device{}
+	for rows.Next() {
+		var i Device
+		if err := rows.Scan(
+			&i.ID,
+			&i.ClaimState,
+			&i.Model,
+			&i.FwVersion,
+			&i.Greenhouses,
+			&i.MqttPasswordHash,
+			&i.FirstSeen,
+			&i.LastSeen,
+			&i.Online,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listDevicesByClaim = `-- name: ListDevicesByClaim :many
@@ -62,4 +97,147 @@ func (q *Queries) ListDevicesByClaim(ctx context.Context, claimState string) ([]
 		return nil, err
 	}
 	return items, nil
+}
+
+const listDevicesWithCluster = `-- name: ListDevicesWithCluster :many
+SELECT d.id, d.claim_state, d.fw_version, d.online, d.last_seen,
+       c.id AS cluster_id, c.farm_id AS farm_id,
+       c.config_version AS cluster_config_version, c.schedule_version AS cluster_schedule_version
+FROM devices d
+LEFT JOIN clusters c ON c.device_id = d.id
+`
+
+type ListDevicesWithClusterRow struct {
+	ID                     string     `json:"id"`
+	ClaimState             string     `json:"claim_state"`
+	FwVersion              string     `json:"fw_version"`
+	Online                 bool       `json:"online"`
+	LastSeen               *time.Time `json:"last_seen"`
+	ClusterID              *int64     `json:"cluster_id"`
+	FarmID                 *int64     `json:"farm_id"`
+	ClusterConfigVersion   *int64     `json:"cluster_config_version"`
+	ClusterScheduleVersion *int64     `json:"cluster_schedule_version"`
+}
+
+func (q *Queries) ListDevicesWithCluster(ctx context.Context) ([]ListDevicesWithClusterRow, error) {
+	rows, err := q.db.Query(ctx, listDevicesWithCluster)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDevicesWithClusterRow{}
+	for rows.Next() {
+		var i ListDevicesWithClusterRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ClaimState,
+			&i.FwVersion,
+			&i.Online,
+			&i.LastSeen,
+			&i.ClusterID,
+			&i.FarmID,
+			&i.ClusterConfigVersion,
+			&i.ClusterScheduleVersion,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const setDeviceClaim = `-- name: SetDeviceClaim :exec
+UPDATE devices SET claim_state = $2 WHERE id = $1
+`
+
+type SetDeviceClaimParams struct {
+	ID         string `json:"id"`
+	ClaimState string `json:"claim_state"`
+}
+
+func (q *Queries) SetDeviceClaim(ctx context.Context, arg SetDeviceClaimParams) error {
+	_, err := q.db.Exec(ctx, setDeviceClaim, arg.ID, arg.ClaimState)
+	return err
+}
+
+const touchDevices = `-- name: TouchDevices :exec
+UPDATE devices SET last_seen = now() WHERE id = ANY($1::text[])
+`
+
+func (q *Queries) TouchDevices(ctx context.Context, ids []string) error {
+	_, err := q.db.Exec(ctx, touchDevices, ids)
+	return err
+}
+
+const updateDeviceStatus = `-- name: UpdateDeviceStatus :one
+UPDATE devices
+SET online = $2, last_seen = now(), fw_version = COALESCE(NULLIF($3::text, ''), fw_version)
+WHERE id = $1
+RETURNING id, claim_state, model, fw_version, greenhouses, mqtt_password_hash, first_seen, last_seen, online
+`
+
+type UpdateDeviceStatusParams struct {
+	ID        string `json:"id"`
+	Online    bool   `json:"online"`
+	FwVersion string `json:"fw_version"`
+}
+
+func (q *Queries) UpdateDeviceStatus(ctx context.Context, arg UpdateDeviceStatusParams) (Device, error) {
+	row := q.db.QueryRow(ctx, updateDeviceStatus, arg.ID, arg.Online, arg.FwVersion)
+	var i Device
+	err := row.Scan(
+		&i.ID,
+		&i.ClaimState,
+		&i.Model,
+		&i.FwVersion,
+		&i.Greenhouses,
+		&i.MqttPasswordHash,
+		&i.FirstSeen,
+		&i.LastSeen,
+		&i.Online,
+	)
+	return i, err
+}
+
+const upsertDeviceHello = `-- name: UpsertDeviceHello :one
+INSERT INTO devices (id, model, fw_version, greenhouses, mqtt_password_hash)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (id) DO UPDATE
+SET model = excluded.model, fw_version = excluded.fw_version,
+    greenhouses = excluded.greenhouses, mqtt_password_hash = excluded.mqtt_password_hash
+RETURNING id, claim_state, model, fw_version, greenhouses, mqtt_password_hash, first_seen, last_seen, online
+`
+
+type UpsertDeviceHelloParams struct {
+	ID               string `json:"id"`
+	Model            string `json:"model"`
+	FwVersion        string `json:"fw_version"`
+	Greenhouses      int16  `json:"greenhouses"`
+	MqttPasswordHash string `json:"mqtt_password_hash"`
+}
+
+func (q *Queries) UpsertDeviceHello(ctx context.Context, arg UpsertDeviceHelloParams) (Device, error) {
+	row := q.db.QueryRow(ctx, upsertDeviceHello,
+		arg.ID,
+		arg.Model,
+		arg.FwVersion,
+		arg.Greenhouses,
+		arg.MqttPasswordHash,
+	)
+	var i Device
+	err := row.Scan(
+		&i.ID,
+		&i.ClaimState,
+		&i.Model,
+		&i.FwVersion,
+		&i.Greenhouses,
+		&i.MqttPasswordHash,
+		&i.FirstSeen,
+		&i.LastSeen,
+		&i.Online,
+	)
+	return i, err
 }

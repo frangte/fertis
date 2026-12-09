@@ -15,7 +15,7 @@ up: env ## full stack: emqx, timescaledb, server, web
 	$(COMPOSE) up -d --build --wait
 
 infra: env ## only emqx + db; EMQX hooks point at `make server` on the host
-	EMQX_HOOK_BASE=http://host.docker.internal:8080 $(COMPOSE) up -d --wait emqx timescaledb
+	EMQX_HOOK_BASE=http://host.docker.internal:8080 $(COMPOSE) up -d --no-deps --wait emqx timescaledb
 
 down:
 	$(COMPOSE) down

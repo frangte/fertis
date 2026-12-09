@@ -43,7 +43,7 @@ type LiveState = { device_id: string; cluster_id: number|null; online: boolean; 
                    config_version: number; schedule_version: number; buffer_len: number; fw_version: string;
                    telemetry: Telemetry|null;   // last protocol.Telemetry as received
                    last_seen: string|null; received_at: string|null; latency_ms: number|null /* received_at - telemetry.ts */ }
-type TelemetryPoint = { ts: string; pressure_bar: number|null; pressure2_bar: number|null; ec: number|null; ph: number|null;
+type TelemetryPoint = { ts: string; seq: number|null /* null for bucketed */; pressure_bar: number|null; pressure2_bar: number|null; ec: number|null; ph: number|null;
                         water_temp_c: number|null; replayed: boolean; state?: string; b8_relays?: string; e8_relays?: string }
 ```
 
@@ -56,10 +56,10 @@ type TelemetryPoint = { ts: string; pressure_bar: number|null; pressure2_bar: nu
 | GET | `/me` | – | `{username}` |
 | POST | `/devices/hello` | `protocol.HelloRequest` (claim_key checked) | `protocol.HelloResponse` |
 | GET | `/devices` | `?claim_state=pending` | `{items: Device[]}` |
-| POST | `/devices/{id}/assign` | `{farm_id, cluster_name, greenhouse_names: string[]}` (length = device greenhouses, 1..5) | `Cluster`. Then sends `set_config` v1 and `sync_schedule`. |
+| POST | `/devices/{id}/assign` | `{farm_id, cluster_name, greenhouse_names: string[]}` (1..N names, N = device greenhouses) | `Cluster`. Then sends `set_config` v1 and `sync_schedule`. |
 | GET | `/devices/{id}/server-state` | – | `ServerState` (below) |
 | GET | `/farms` | – | `{items: Farm[]}` |
-| POST | `/farms` | `{name, address?, max_concurrent_pumps?, timezone?}` | `Farm` |
+| POST | `/farms` | `{name, address?, max_concurrent_pumps?, timezone?}` | `201 Farm` |
 | PATCH | `/farms/{id}` | any subset of the Farm fields | `Farm` |
 | GET | `/farms/{id}/overview` | – | `{farm: Farm, clusters: {cluster: Cluster, live: LiveState, open_alarms: number, active_greenhouse_no: number|null}[]}` |
 | GET | `/clusters/{id}` | – | `{cluster: Cluster, live: LiveState}` |
@@ -67,7 +67,7 @@ type TelemetryPoint = { ts: string; pressure_bar: number|null; pressure2_bar: nu
 | POST | `/clusters/{id}/run-now` | `{greenhouse_no, recipe_id}` | `CommandResult` with `job_id` (the job row is created as `manual`) |
 | POST | `/clusters/{id}/stop` | – | `CommandResult` |
 | POST | `/clusters/{id}/reset-fault` | – | `CommandResult` |
-| POST | `/clusters/{id}/ping` | – | `CommandResult` (`ack.rtt_ms`) |
+| POST | `/clusters/{id}/ping` | – | `CommandResult` (`ack.rtt_ms`); `409 device_offline` when offline |
 | GET | `/clusters/{id}/telemetry` | `?from&to&bucket` where bucket = `raw` (default if range ≤ 2 h), `10s`, `1m` (uses `telemetry_1m`), `1h` | `{items: TelemetryPoint[]}`. Bucketed points carry averages; `replayed` = any in the bucket. |
 | GET | `/clusters/{id}/commands` | `?limit=50` | `{items: Command[]}` |
 | GET/POST | `/recipes` | `?farm_id` / Recipe without id | list / `Recipe` |
@@ -84,7 +84,8 @@ type TelemetryPoint = { ts: string; pressure_bar: number|null; pressure2_bar: nu
 ```ts
 type ServerState = { device_id: string; cluster_id: number|null; online: boolean; claim_state: string;
                      status: object|null /* last protocol.Status */; telemetry: object|null /* last protocol.Telemetry */;
-                     received_at: string|null; last_ping_rtt_ms: number|null; config_version: number; schedule_version: number;
+                     received_at: string|null; last_ping_rtt_ms: number|null;
+                     config_version: number; schedule_version: number; /* the cluster's desired versions; device-reported ones are in status */
                      server_time: string }
 ```
 
@@ -106,7 +107,7 @@ type WsMsg = { type: "cluster_state"|"telemetry"|"job_update"|"alarm"|"device_pe
 | `cluster_state` | LiveState (on status change, online/offline) | farm/cluster |
 | `job_update` | Job | farm/cluster |
 | `alarm` | Alarm (raised, cleared or acked) | farm/cluster (alarms without a cluster go to everyone) |
-| `device_pending` | Device (new, or a pending device's status/online changed) | **all** clients |
+| `device_pending` | Device (new, a pending device's status/online changed, or just assigned: `claim_state:"assigned"` means remove it from "Chờ gán") | **all** clients |
 | `cmd_ack` | Command | farm/cluster |
 
 Latency budget: ingest pushes to WS **before** the DB write (the DB write is batched off the hot path). Each client has a bounded send buffer; on overflow the oldest telemetry messages are dropped, other types are never dropped. Server ping every 20 s.

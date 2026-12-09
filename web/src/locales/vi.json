@@ -1,0 +1,34 @@
+{
+  "app": { "name": "Ferti", "subtitle": "Quản lý châm phân nhà màng" },
+  "nav": { "overview": "Tổng quan", "schedule": "Lịch", "recipes": "Công thức", "jobs": "Lịch sử job", "alarms": "Cảnh báo", "logout": "Đăng xuất" },
+  "ws": { "open": "Trực tuyến", "connecting": "Đang kết nối…", "closed": "Mất kết nối" },
+  "login": { "title": "Đăng nhập", "username": "Tên đăng nhập", "password": "Mật khẩu", "submit": "Đăng nhập", "failed": "Sai tên đăng nhập hoặc mật khẩu" },
+  "common": { "save": "Lưu", "cancel": "Hủy", "loading": "Đang tải…", "error": "Có lỗi: {{msg}}", "none": "—", "comingSoon": "Sẽ có ở bước sau." },
+  "farm": {
+    "select": "Trang trại", "create": "Tạo trang trại", "edit": "Sửa trang trại", "name": "Tên trang trại", "address": "Địa chỉ",
+    "maxPumps": "Số bơm chạy đồng thời tối đa", "empty": "Chưa có trang trại nào. Hãy tạo trang trại đầu tiên."
+  },
+  "overview": { "clusters": "Các cụm", "noClusters": "Trang trại chưa có cụm nào. Gán thiết bị ở mục \"Chờ gán\"." },
+  "cluster": {
+    "online": "Trực tuyến", "offline": "Ngoại tuyến", "mode": "Chế độ", "state": "Bước", "active": "Đang châm", "alarms": "Cảnh báo mở",
+    "latency": "Độ trễ", "pressure": "Áp sau bơm", "pressure2": "Áp sau lọc", "ec": "EC", "ph": "pH", "temp": "Nhiệt độ nước",
+    "job": "Job", "fault": "Lỗi đang khóa", "detail": "Chi tiết", "back": "Tổng quan", "readings": "Số đo", "chart15": "15 phút gần nhất",
+    "io": "Ngõ vào/ra", "ping": "Ping", "pinging": "Đang ping…", "rtt": "RTT {{ms}} ms", "noAck": "Thiết bị không phản hồi",
+    "rejected": "Từ chối: {{reason}}", "noData": "Chưa có dữ liệu", "device": "Thiết bị", "buffer": "Bộ đệm"
+  },
+  "io": {
+    "b8": "B8", "e8": "E8v3", "di": "Ngõ vào số", "rs485": "RS485",
+    "zone": "Van nhà {{n}}", "pump": "Bơm", "alarm": "Còi/đèn", "spare": "Dự phòng", "pair": "Cặp thuốc {{n}}",
+    "di1": "Phản hồi bơm", "di2": "Rơ-le nhiệt", "di3": "Dừng khẩn", "di4": "Tự động", "di5": "Công tắc áp", "di6": "Phao DI6", "di7": "Phao DI7", "di8": "Dự phòng",
+    "probe": "Đầu dò EC/pH", "ok": "OK", "lost": "Mất"
+  },
+  "mode": { "auto": "Tự động", "manual": "Tay" },
+  "state": {
+    "IDLE": "Nghỉ", "PRECHECK": "Kiểm tra", "OPEN_ZONE": "Mở van nhà", "PUMP_START": "Khởi động bơm", "PRE_WATER": "Nước sạch trước",
+    "DOSING": "Đang châm", "FLUSH": "Súc rửa", "PUMP_STOP": "Dừng bơm", "CLOSE_ZONE": "Đóng van nhà", "FAULT": "Lỗi"
+  },
+  "pending": {
+    "title": "Chờ gán", "empty": "Không có thiết bị nào chờ gán.", "assign": "Gán", "model": "Model", "fw": "Firmware", "firstSeen": "Thấy lần đầu",
+    "dialogTitle": "Gán thiết bị {{id}}", "clusterName": "Tên cụm", "greenhouseName": "Tên nhà màng {{n}}", "submit": "Gán vào trang trại"
+  }
+}

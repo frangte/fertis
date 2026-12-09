@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mô phỏng giàn châm</title>
+  <link rel="stylesheet" href="css/app.css">
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/addons/" } }
+  </script>
+</head>
+<body>
+  <aside id="sidebar">
+    <header><h1 data-i18n="title"></h1><div id="ws-status"></div></header>
+    <h2 data-i18n="devices"></h2>
+    <ul id="device-list"></ul>
+  </aside>
+  <main id="main">
+    <div id="jobbar"></div>
+    <div id="viewport"></div>
+    <section id="mqttlog" class="panel">
+      <div class="ml-head"><h3 data-i18n="mqttLog"></h3><select id="ml-filter"></select><span id="ml-count" class="muted"></span></div>
+      <div class="ml-split">
+        <div class="ml-table"><table><thead><tr><th data-i18n="time"></th><th data-i18n="dir"></th><th data-i18n="topic"></th><th>seq</th><th data-i18n="size"></th></tr></thead><tbody id="ml-body"></tbody></table></div>
+        <pre id="ml-json" class="muted" data-i18n="clickToView"></pre>
+      </div>
+    </section>
+  </main>
+  <aside id="side">
+    <section class="panel"><h3 data-i18n="conn"></h3><dl id="conn"></dl><canvas id="buf-spark"></canvas></section>
+    <section class="panel"><h3 data-i18n="compare"></h3><div id="compare"></div></section>
+    <section class="panel"><h3 data-i18n="runNowServer"></h3><div id="runnow"></div></section>
+    <section class="panel"><h3 data-i18n="scenarios"></h3><div id="scenarios"></div><div id="narration"></div></section>
+    <section class="panel"><h3 data-i18n="globalFaults"></h3><div id="gfaults"></div></section>
+  </aside>
+  <div id="toasts" aria-live="polite"></div>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

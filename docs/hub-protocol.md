@@ -20,7 +20,7 @@ Go types: `internal/sim/simapi`. Shared by `internal/sim/hub` + `cmd/simdevice` 
 | hub→peer | `request` | `req_id`, `method`, `data` (the REST body) |
 | peer→hub | `reply` | `req_id`, `data: Result` |
 
-`method` ∈ `override | fault | scenario | relay | switch | reset | run_now_server`. The hub waits at most 3 s for a reply, then returns `504`.
+`method` ∈ `override | fault | scenario | relay | switch | reset | run_now_server`. The hub waits at most 3 s for a reply (12 s for `run_now_server`, which itself waits ≤ 5 s for the device ack), then returns `504`.
 The hub keeps the last 200 MQTT log entries and the last 200 log entries per device, so a newly opened UI gets history.
 
 ## Hub REST
@@ -55,6 +55,6 @@ Faults with the `net.`, `power.` or `fw.` prefix are handled by the device runti
 
 Once a second, each process calls `GET {api}/api/v1/devices/{id}/server-state` (Bearer `ADMIN_TOKEN`) and fills `Snapshot.compare`:
 fields `state, mode, pressure_bar, ec, ph, b8_relays, e8_relays, di, config_version, schedule_version`.
-Device = the current measured readings and IO (simulation truth as the controller sees it); Server = what the server holds. A numeric field matches within its deadband.
+Device = for numeric readings, the last telemetry the device produced (sent or buffered); state, mode, relay/DI bits and versions are compared live. Server = what the server holds. A numeric field matches within its deadband.
 `lag_ms` = `received_at − telemetry.ts` of the server's last telemetry, plus the staleness if the device has sent a newer seq than the server holds.
 `ok` = every field matches and `lag_ms < 2000`.

@@ -82,8 +82,8 @@ Every command is acked exactly once: `{"seq":..,"cmd_id":"c-8812","ok":true,"dev
 
 | type | fields | device behaviour |
 |---|---|---|
-| `set_config` | flat `DeviceConfig`: `config_version, greenhouses[], dosing_pairs[], floats, thresholds, telemetry` | Applies only when `config_version` > held (equal → `ok:true`, older → `stale_version`). The first applied config moves `claim_state` to `assigned`. Persisted to flash. |
-| `sync_schedule` | `schedule_version, jobs[]` (next 48 h; full replacement) | Rejected with `not_assigned` while pending. Same version rule. Persisted to flash. |
+| `set_config` | flat `DeviceConfig` (must list **every** greenhouse of the cluster and all 5 dosing pairs; unlisted ones are invalid on the device): `config_version, greenhouses[], dosing_pairs[], floats, thresholds, telemetry` | Applies only when `config_version` > held (equal → `ok:true`, older → `stale_version`). The first applied config moves `claim_state` to `assigned`. Persisted to flash. |
+| `sync_schedule` | `schedule_version, jobs[]` (next 48 h; full replacement; a missing `jobs` key = empty list) | Rejected with `not_assigned` while pending. Same version rule. Persisted to flash. |
 | `run_now` | `job` (a ScheduleJob without `start_at`) | Validates synchronously (assigned, auto, no latched fault, no running job, greenhouse and pair valid and enabled, pressure < `p_idle_bar`, sensors OK, E8 alive). `ok:true` means PRECHECK passed and the job started. |
 | `stop` | `job_id?` | Graceful: dosing pair off → PUMP_STOP → CLOSE_ZONE; `job_done{result:"cancelled"}`. `no_job` if idle. |
 | `reset_fault` | — | Clears the FAULT lock only if no safety input (DI2/DI3/DI5) is still asserted and the pressure sensor is healthy; otherwise `safety_input_active` / `sensor_fault`. `no_fault` if not latched. |
@@ -103,6 +103,8 @@ Every command is acked exactly once: `{"seq":..,"cmd_id":"c-8812","ok":true,"dev
 - While MQTT is down, telemetry and events go to the SD buffer (`data/{id}/buffer.jsonl`) with `replayed:true` and their original `seq`/`ts`. Acks cannot happen offline (no commands arrive).
 - On reconnect: publish `status`, then drain the buffer in order (QoS1), then `buffer_replayed`. New live messages are queued behind the buffer to keep `seq` order.
 - The server dedupes on `(device_id, seq, ts)`.
+- SD line format (device-internal, one JSON object per line): `{"t":"<topic suffix>","s":<seq>,"p":<payload>}`.
+- MQTT uses a clean session: commands sent while the device is offline are dropped (a late `run_now` must never run); the server's 30 s no-ack alarm covers it.
 
 ## Provisioning (HTTP, before MQTT)
 

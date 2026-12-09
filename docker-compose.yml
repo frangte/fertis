@@ -19,6 +19,10 @@ services:
     image: emqx/emqx:5.8.6
     ports: ["1883:1883", "18083:18083"]
     extra_hosts: ["host.docker.internal:host-gateway"]
+    # EMQX marks the HTTP auth resource down if the hook is unreachable at boot and rechecks
+    # only every ~15 s, so start it after the server (the server's MQTT client retries).
+    depends_on:
+      server: { condition: service_healthy }
     environment:
       EMQX_NODE__NAME: emqx@127.0.0.1
       EMQX_DASHBOARD__DEFAULT_PASSWORD: ${EMQX_DASHBOARD_PASS:-ferti-admin}
@@ -51,9 +55,8 @@ services:
     ports: ["8080:8080"]
     depends_on:
       timescaledb: { condition: service_healthy }
-      emqx: { condition: service_healthy }
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost:8080/healthz"]
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
       interval: 3s
       timeout: 3s
       retries: 20
@@ -69,7 +72,7 @@ services:
     depends_on:
       server: { condition: service_healthy }
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost:5173/"]
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:5173/"]
       interval: 5s
       timeout: 3s
       retries: 60
