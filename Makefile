@@ -1,0 +1,54 @@
+SHELL := /bin/bash
+COMPOSE ?= docker-compose
+N ?= 3
+ID ?= sim-001
+
+-include .env
+export
+
+.PHONY: env up infra down migrate server web build-sim sim sims test e2e seed sqlc logs
+
+env:
+	@test -f .env || cp .env.example .env
+
+up: env ## full stack: emqx, timescaledb, server, web
+	$(COMPOSE) up -d --build --wait
+
+infra: env ## only emqx + db; EMQX hooks point at `make server` on the host
+	EMQX_HOOK_BASE=http://host.docker.internal:8080 $(COMPOSE) up -d --wait emqx timescaledb
+
+down:
+	$(COMPOSE) down
+
+migrate:
+	goose -dir migrations postgres "$(DATABASE_URL)" up
+
+server:
+	go run ./cmd/server
+
+web:
+	cd web && npm install && npm run dev
+
+build-sim:
+	go build -o bin/simdevice ./cmd/simdevice
+
+sim: build-sim
+	./bin/simdevice -id $(ID)
+
+sims: build-sim
+	scripts/run-sims.sh $(N)
+
+test:
+	go test ./...
+
+e2e:
+	scripts/e2e.sh
+
+seed:
+	$(COMPOSE) exec -T timescaledb psql -U ferti -d ferti -v ON_ERROR_STOP=1 < scripts/seed.sql
+
+sqlc:
+	sqlc generate
+
+logs:
+	$(COMPOSE) logs -f --tail=100
