@@ -9,7 +9,10 @@ import { Layout } from './components/Layout'
 import { Login } from './pages/Login'
 import { Overview } from './pages/Overview'
 import { ClusterDetail } from './pages/ClusterDetail'
-import { Placeholder } from './pages/Placeholder'
+import { SchedulePage } from './pages/SchedulePage'
+import { Recipes } from './pages/Recipes'
+import { JobDetail, Jobs } from './pages/Jobs'
+import { Alarms } from './pages/Alarms'
 
 const queryClient = new QueryClient({
   queryCache: new QueryCache({
@@ -34,10 +37,11 @@ const router = createBrowserRouter([
     children: [
       { path: '/', element: <Overview /> },
       { path: '/clusters/:id', element: <ClusterDetail /> },
-      { path: '/schedule', element: <Placeholder titleKey="nav.schedule" /> },
-      { path: '/recipes', element: <Placeholder titleKey="nav.recipes" /> },
-      { path: '/jobs', element: <Placeholder titleKey="nav.jobs" /> },
-      { path: '/alarms', element: <Placeholder titleKey="nav.alarms" /> },
+      { path: '/schedule', element: <SchedulePage /> },
+      { path: '/recipes', element: <Recipes /> },
+      { path: '/jobs', element: <Jobs /> },
+      { path: '/jobs/:id', element: <JobDetail /> },
+      { path: '/alarms', element: <Alarms /> },
       { path: '*', element: <Navigate to="/" replace /> },
     ],
   },

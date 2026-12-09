@@ -103,7 +103,7 @@ func (s *Server) updateFarm(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, err)
 		return
 	}
-	// Wave 2: a pump-limit change triggers a scheduler run here.
+	s.Sched.Trigger() // pump limit / timezone may move jobs
 	writeJSON(w, http.StatusOK, model.FarmFrom(f))
 }
 

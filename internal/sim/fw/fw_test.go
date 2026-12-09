@@ -429,3 +429,92 @@ func TestRequestRelayAutoIdle(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 }
+
+// The backend omits "jobs" when the schedule is empty: that must clear it.
+func TestSyncScheduleMissingJobsMeansEmpty(t *testing.T) {
+	r := newRig(t)
+	j := mkJob("j1", 1, 1, 1, 1, 1)
+	j.StartAt = protocol.TP(t0.Add(time.Hour))
+	r.cmd(protocol.Cmd{Type: protocol.CmdSyncSchedule, ScheduleVersion: 1, Jobs: []protocol.ScheduleJob{j}})
+	r.cmdN++
+	r.c.OnMessage(protocol.Topic("sim-001", protocol.TopicCmd), []byte(`{"cmd_id":"c-x","type":"sync_schedule","schedule_version":2}`))
+	if len(r.c.fl.Schedule) != 0 || r.c.fl.ScheduleVersion != 2 {
+		t.Fatalf("schedule %v v%d", r.c.fl.Schedule, r.c.fl.ScheduleVersion)
+	}
+	if s := r.c.Snapshot().Schedule; s == nil || len(s) != 0 {
+		t.Fatalf("snapshot schedule must be [] not %v", s)
+	}
+}
+
+func TestSnapshotReadings(t *testing.T) {
+	r := newRig(t)
+	r.pressure = func() float64 { return 1.5 }
+	r.tick(100 * time.Millisecond)
+	rd := r.c.Snapshot().Readings
+	if rd.PressureBar == nil || *rd.PressureBar != 1.5 || rd.EC == nil || *rd.EC != 0.3 {
+		t.Fatalf("%+v", rd)
+	}
+	r.io.probeErr = true
+	r.pressure = nil
+	r.io.ai[hal.AIPress1] = 0
+	r.tick(50 * time.Millisecond)
+	if rd := r.c.Snapshot().Readings; rd.PressureBar != nil || rd.EC != nil || rd.PH != nil {
+		t.Fatalf("faulted sensors must be nil: %+v", rd)
+	}
+}
+
+// Host sleep / clock jump: a job 15 min overdue must never start.
+func TestScheduleLateStartAfterClockJump(t *testing.T) {
+	r := newRig(t)
+	j := mkJob("j-late", 1, 1, 1, 2, 1)
+	j.StartAt = protocol.TP(r.clk.t.Add(10 * time.Second))
+	r.cmd(protocol.Cmd{Type: protocol.CmdSyncSchedule, ScheduleVersion: 1, Jobs: []protocol.ScheduleJob{j}})
+	r.clk.t = j.StartAt.Add(15 * time.Minute) // no ticks in between
+	r.tick(5 * time.Second)
+	for i, on := range r.io.b8[:hal.B8Alarm] {
+		if on {
+			t.Fatalf("relay B8 R%d turned on", i+1)
+		}
+	}
+	if r.c.job != nil {
+		t.Fatal("late job started")
+	}
+	if d := r.lastJobDone(); d.Result != protocol.JobFailed || d.FaultCode != reasonLateStart {
+		t.Fatalf("%+v", d)
+	}
+}
+
+// A transient wait (busy) is capped at start_at + 5 min: no start after that.
+func TestScheduleTransientWaitCapped(t *testing.T) {
+	r := newRig(t)
+	r.runNow(mkJob("j-long", 2, 1, 10, 400, 10)) // keeps the rig busy > 5 min
+	j := mkJob("j-sched", 1, 1, 1, 2, 1)
+	j.StartAt = protocol.TP(r.clk.t.Add(10 * time.Second))
+	r.cmd(protocol.Cmd{Type: protocol.CmdSyncSchedule, ScheduleVersion: 1, Jobs: []protocol.ScheduleJob{j}})
+	r.tick(5*time.Minute + 15*time.Second)
+	if d := r.lastJobDone(); d.Result != protocol.JobFailed || d.FaultCode != reasonLateStart {
+		t.Fatalf("%+v", d)
+	}
+	r.until(func() bool { return r.c.job == nil }, 10*time.Minute, "long job end")
+	r.tick(10 * time.Second)
+	if r.c.job != nil || r.io.b8[0] {
+		t.Fatal("capped job started after the busy one ended")
+	}
+}
+
+func TestResetDuringRelief(t *testing.T) {
+	r := newRig(t)
+	r.runNow(mkJob("j1", 1, 1, 30, 10, 5))
+	r.untilState(protocol.StatePreWater, 10*time.Second)
+	r.io.di[hal.DIThermal] = true
+	r.tick(50 * time.Millisecond)
+	r.io.di[hal.DIThermal] = false
+	r.tick(time.Second)
+	if a := r.cmd(protocol.Cmd{Type: protocol.CmdResetFault}); a.Reason != reasonReliefInProgress {
+		t.Fatalf("%+v", a)
+	}
+	r.tick(5 * time.Second)
+	if a := r.cmd(protocol.Cmd{Type: protocol.CmdResetFault}); !a.OK {
+		t.Fatalf("after relief: %+v", a)
+	}
+}

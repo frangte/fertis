@@ -183,6 +183,7 @@ func (s *Server) patchConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.Live.Update(c.DeviceID, false, func(x *live.State) { x.DesiredConfig = c.ConfigVersion })
+	s.Sched.Trigger() // thresholds change job durations; disabled greenhouses drop their jobs
 	res, err := s.Syncer.SendConfig(r.Context(), c.DeviceID, command.DefaultWait)
 	if err != nil {
 		s.writeErr(w, err)

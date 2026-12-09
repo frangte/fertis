@@ -40,6 +40,8 @@ type Bus struct {
 	Log  *slog.Logger
 	// OnNoAck, if set, is called for commands with no ack after NoAckAfter.
 	OnNoAck func(model.Command)
+	// OnAck, if set, runs after an ack is recorded (on the ingest slow worker), also for late acks.
+	OnAck func(ctx context.Context, cmd model.Command, ack protocol.Ack)
 
 	mu      sync.Mutex
 	pending map[string]*pending
@@ -139,6 +141,9 @@ func (b *Bus) HandleAck(ctx context.Context, deviceID string, ack protocol.Ack, 
 	}
 	b.mu.Unlock()
 
+	if b.OnAck != nil {
+		b.OnAck(ctx, res.Command, ack)
+	}
 	st, _ := b.Live.Update(deviceID, false, func(s *live.State) {
 		if row.Type == protocol.CmdPing && ack.OK {
 			s.LastPingRTT = &rtt

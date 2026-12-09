@@ -7,8 +7,429 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 )
+
+const bumpScheduleVersion = `-- name: BumpScheduleVersion :one
+UPDATE clusters SET schedule_version = schedule_version + 1 WHERE id = $1 RETURNING schedule_version
+`
+
+func (q *Queries) BumpScheduleVersion(ctx context.Context, id int64) (int64, error) {
+	row := q.db.QueryRow(ctx, bumpScheduleVersion, id)
+	var schedule_version int64
+	err := row.Scan(&schedule_version)
+	return schedule_version, err
+}
+
+const deleteReplaceableJobs = `-- name: DeleteReplaceableJobs :exec
+DELETE FROM jobs WHERE id = ANY($1::text[]) AND state IN ('planned', 'synced')
+`
+
+func (q *Queries) DeleteReplaceableJobs(ctx context.Context, ids []string) error {
+	_, err := q.db.Exec(ctx, deleteReplaceableJobs, ids)
+	return err
+}
+
+const failJob = `-- name: FailJob :one
+UPDATE jobs SET state = 'failed', fault_code = $2, ended_at = now(), updated_at = now()
+WHERE id = $1 AND state IN ('planned', 'synced')
+RETURNING id, schedule_id, cluster_id, greenhouse_id, recipe_id, start_at, planned_start_at, state, step, started_at, ended_at, fault_code, source, created_at, updated_at
+`
+
+type FailJobParams struct {
+	ID        string `json:"id"`
+	FaultCode string `json:"fault_code"`
+}
+
+func (q *Queries) FailJob(ctx context.Context, arg FailJobParams) (Job, error) {
+	row := q.db.QueryRow(ctx, failJob, arg.ID, arg.FaultCode)
+	var i Job
+	err := row.Scan(
+		&i.ID,
+		&i.ScheduleID,
+		&i.ClusterID,
+		&i.GreenhouseID,
+		&i.RecipeID,
+		&i.StartAt,
+		&i.PlannedStartAt,
+		&i.State,
+		&i.Step,
+		&i.StartedAt,
+		&i.EndedAt,
+		&i.FaultCode,
+		&i.Source,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getJobView = `-- name: GetJobView :one
+SELECT j.id, j.schedule_id, j.cluster_id, j.greenhouse_id, j.recipe_id, j.start_at, j.planned_start_at, j.state, j.step, j.started_at, j.ended_at, j.fault_code, j.source, j.created_at, j.updated_at, g.no AS greenhouse_no, c.farm_id, c.device_id
+FROM jobs j
+JOIN greenhouses g ON g.id = j.greenhouse_id
+JOIN clusters c ON c.id = j.cluster_id
+WHERE j.id = $1
+`
+
+type GetJobViewRow struct {
+	Job          Job    `json:"job"`
+	GreenhouseNo int16  `json:"greenhouse_no"`
+	FarmID       int64  `json:"farm_id"`
+	DeviceID     string `json:"device_id"`
+}
+
+func (q *Queries) GetJobView(ctx context.Context, id string) (GetJobViewRow, error) {
+	row := q.db.QueryRow(ctx, getJobView, id)
+	var i GetJobViewRow
+	err := row.Scan(
+		&i.Job.ID,
+		&i.Job.ScheduleID,
+		&i.Job.ClusterID,
+		&i.Job.GreenhouseID,
+		&i.Job.RecipeID,
+		&i.Job.StartAt,
+		&i.Job.PlannedStartAt,
+		&i.Job.State,
+		&i.Job.Step,
+		&i.Job.StartedAt,
+		&i.Job.EndedAt,
+		&i.Job.FaultCode,
+		&i.Job.Source,
+		&i.Job.CreatedAt,
+		&i.Job.UpdatedAt,
+		&i.GreenhouseNo,
+		&i.FarmID,
+		&i.DeviceID,
+	)
+	return i, err
+}
+
+const insertJob = `-- name: InsertJob :one
+INSERT INTO jobs (id, schedule_id, cluster_id, greenhouse_id, recipe_id, start_at, planned_start_at, state, source)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+RETURNING id, schedule_id, cluster_id, greenhouse_id, recipe_id, start_at, planned_start_at, state, step, started_at, ended_at, fault_code, source, created_at, updated_at
+`
+
+type InsertJobParams struct {
+	ID             string    `json:"id"`
+	ScheduleID     *int64    `json:"schedule_id"`
+	ClusterID      int64     `json:"cluster_id"`
+	GreenhouseID   int64     `json:"greenhouse_id"`
+	RecipeID       int64     `json:"recipe_id"`
+	StartAt        time.Time `json:"start_at"`
+	PlannedStartAt time.Time `json:"planned_start_at"`
+	State          string    `json:"state"`
+	Source         string    `json:"source"`
+}
+
+func (q *Queries) InsertJob(ctx context.Context, arg InsertJobParams) (Job, error) {
+	row := q.db.QueryRow(ctx, insertJob,
+		arg.ID,
+		arg.ScheduleID,
+		arg.ClusterID,
+		arg.GreenhouseID,
+		arg.RecipeID,
+		arg.StartAt,
+		arg.PlannedStartAt,
+		arg.State,
+		arg.Source,
+	)
+	var i Job
+	err := row.Scan(
+		&i.ID,
+		&i.ScheduleID,
+		&i.ClusterID,
+		&i.GreenhouseID,
+		&i.RecipeID,
+		&i.StartAt,
+		&i.PlannedStartAt,
+		&i.State,
+		&i.Step,
+		&i.StartedAt,
+		&i.EndedAt,
+		&i.FaultCode,
+		&i.Source,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const jobDone = `-- name: JobDone :one
+UPDATE jobs
+SET state      = $1::text,
+    ended_at   = $2::timestamptz,
+    fault_code = $3::text,
+    started_at = COALESCE(started_at, $4::timestamptz),
+    updated_at = now()
+WHERE jobs.id = $5::text AND jobs.cluster_id = (SELECT c.id FROM clusters c WHERE c.device_id = $6::text)
+  AND state IN ('planned', 'synced', 'running', 'missed')
+RETURNING id, schedule_id, cluster_id, greenhouse_id, recipe_id, start_at, planned_start_at, state, step, started_at, ended_at, fault_code, source, created_at, updated_at
+`
+
+type JobDoneParams struct {
+	State     string     `json:"state"`
+	EndedAt   time.Time  `json:"ended_at"`
+	FaultCode string     `json:"fault_code"`
+	StartedAt *time.Time `json:"started_at"`
+	JobID     string     `json:"job_id"`
+	DeviceID  string     `json:"device_id"`
+}
+
+func (q *Queries) JobDone(ctx context.Context, arg JobDoneParams) (Job, error) {
+	row := q.db.QueryRow(ctx, jobDone,
+		arg.State,
+		arg.EndedAt,
+		arg.FaultCode,
+		arg.StartedAt,
+		arg.JobID,
+		arg.DeviceID,
+	)
+	var i Job
+	err := row.Scan(
+		&i.ID,
+		&i.ScheduleID,
+		&i.ClusterID,
+		&i.GreenhouseID,
+		&i.RecipeID,
+		&i.StartAt,
+		&i.PlannedStartAt,
+		&i.State,
+		&i.Step,
+		&i.StartedAt,
+		&i.EndedAt,
+		&i.FaultCode,
+		&i.Source,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const jobStep = `-- name: JobStep :one
+UPDATE jobs
+SET state      = CASE WHEN state IN ('planned', 'synced', 'missed') THEN 'running' ELSE state END,
+    step       = CASE WHEN state IN ('planned', 'synced', 'missed', 'running') THEN $1::text ELSE step END,
+    started_at = COALESCE(started_at, $2::timestamptz),
+    updated_at = now()
+WHERE jobs.id = $3::text AND jobs.cluster_id = (SELECT c.id FROM clusters c WHERE c.device_id = $4::text)
+RETURNING id, schedule_id, cluster_id, greenhouse_id, recipe_id, start_at, planned_start_at, state, step, started_at, ended_at, fault_code, source, created_at, updated_at
+`
+
+type JobStepParams struct {
+	Step     string    `json:"step"`
+	Ts       time.Time `json:"ts"`
+	JobID    string    `json:"job_id"`
+	DeviceID string    `json:"device_id"`
+}
+
+func (q *Queries) JobStep(ctx context.Context, arg JobStepParams) (Job, error) {
+	row := q.db.QueryRow(ctx, jobStep,
+		arg.Step,
+		arg.Ts,
+		arg.JobID,
+		arg.DeviceID,
+	)
+	var i Job
+	err := row.Scan(
+		&i.ID,
+		&i.ScheduleID,
+		&i.ClusterID,
+		&i.GreenhouseID,
+		&i.RecipeID,
+		&i.StartAt,
+		&i.PlannedStartAt,
+		&i.State,
+		&i.Step,
+		&i.StartedAt,
+		&i.EndedAt,
+		&i.FaultCode,
+		&i.Source,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const listFarmJobsForPlan = `-- name: ListFarmJobsForPlan :many
+SELECT j.id, j.schedule_id, j.cluster_id, j.greenhouse_id, j.recipe_id, j.start_at, j.planned_start_at, j.state, j.step, j.started_at, j.ended_at, j.fault_code, j.source, j.created_at, j.updated_at, g.no AS greenhouse_no, r.pre_s, r.dose_s, r.flush_s
+FROM jobs j
+JOIN clusters c ON c.id = j.cluster_id
+JOIN greenhouses g ON g.id = j.greenhouse_id
+JOIN recipes r ON r.id = j.recipe_id
+WHERE c.farm_id = $1
+  AND (j.state IN ('planned', 'synced', 'running') OR (j.start_at >= $2 AND j.start_at <= $3))
+`
+
+type ListFarmJobsForPlanParams struct {
+	FarmID int64     `json:"farm_id"`
+	FromTs time.Time `json:"from_ts"`
+	ToTs   time.Time `json:"to_ts"`
+}
+
+type ListFarmJobsForPlanRow struct {
+	Job          Job   `json:"job"`
+	GreenhouseNo int16 `json:"greenhouse_no"`
+	PreS         int32 `json:"pre_s"`
+	DoseS        int32 `json:"dose_s"`
+	FlushS       int32 `json:"flush_s"`
+}
+
+func (q *Queries) ListFarmJobsForPlan(ctx context.Context, arg ListFarmJobsForPlanParams) ([]ListFarmJobsForPlanRow, error) {
+	rows, err := q.db.Query(ctx, listFarmJobsForPlan, arg.FarmID, arg.FromTs, arg.ToTs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListFarmJobsForPlanRow{}
+	for rows.Next() {
+		var i ListFarmJobsForPlanRow
+		if err := rows.Scan(
+			&i.Job.ID,
+			&i.Job.ScheduleID,
+			&i.Job.ClusterID,
+			&i.Job.GreenhouseID,
+			&i.Job.RecipeID,
+			&i.Job.StartAt,
+			&i.Job.PlannedStartAt,
+			&i.Job.State,
+			&i.Job.Step,
+			&i.Job.StartedAt,
+			&i.Job.EndedAt,
+			&i.Job.FaultCode,
+			&i.Job.Source,
+			&i.Job.CreatedAt,
+			&i.Job.UpdatedAt,
+			&i.GreenhouseNo,
+			&i.PreS,
+			&i.DoseS,
+			&i.FlushS,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listJobEvents = `-- name: ListJobEvents :many
+SELECT ts, received_at, seq, type, replayed, payload FROM events WHERE job_id = $1 ORDER BY ts, seq
+`
+
+type ListJobEventsRow struct {
+	Ts         time.Time       `json:"ts"`
+	ReceivedAt time.Time       `json:"received_at"`
+	Seq        int64           `json:"seq"`
+	Type       string          `json:"type"`
+	Replayed   bool            `json:"replayed"`
+	Payload    json.RawMessage `json:"payload"`
+}
+
+func (q *Queries) ListJobEvents(ctx context.Context, jobID *string) ([]ListJobEventsRow, error) {
+	rows, err := q.db.Query(ctx, listJobEvents, jobID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListJobEventsRow{}
+	for rows.Next() {
+		var i ListJobEventsRow
+		if err := rows.Scan(
+			&i.Ts,
+			&i.ReceivedAt,
+			&i.Seq,
+			&i.Type,
+			&i.Replayed,
+			&i.Payload,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listJobs = `-- name: ListJobs :many
+SELECT j.id, j.schedule_id, j.cluster_id, j.greenhouse_id, j.recipe_id, j.start_at, j.planned_start_at, j.state, j.step, j.started_at, j.ended_at, j.fault_code, j.source, j.created_at, j.updated_at, g.no AS greenhouse_no
+FROM jobs j
+JOIN greenhouses g ON g.id = j.greenhouse_id
+WHERE ($1::bigint IS NULL OR j.cluster_id = $1)
+  AND ($2::bigint IS NULL OR j.greenhouse_id = $2)
+  AND ($3::text IS NULL OR j.state = $3)
+  AND ($4::timestamptz IS NULL OR j.start_at >= $4)
+  AND ($5::timestamptz IS NULL OR j.start_at <= $5)
+  AND ($6::bigint IS NULL OR j.cluster_id IN (SELECT id FROM clusters WHERE farm_id = $6))
+ORDER BY j.start_at DESC
+LIMIT $7
+`
+
+type ListJobsParams struct {
+	ClusterID    *int64     `json:"cluster_id"`
+	GreenhouseID *int64     `json:"greenhouse_id"`
+	State        *string    `json:"state"`
+	FromTs       *time.Time `json:"from_ts"`
+	ToTs         *time.Time `json:"to_ts"`
+	FarmID       *int64     `json:"farm_id"`
+	Lim          int32      `json:"lim"`
+}
+
+type ListJobsRow struct {
+	Job          Job   `json:"job"`
+	GreenhouseNo int16 `json:"greenhouse_no"`
+}
+
+func (q *Queries) ListJobs(ctx context.Context, arg ListJobsParams) ([]ListJobsRow, error) {
+	rows, err := q.db.Query(ctx, listJobs,
+		arg.ClusterID,
+		arg.GreenhouseID,
+		arg.State,
+		arg.FromTs,
+		arg.ToTs,
+		arg.FarmID,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListJobsRow{}
+	for rows.Next() {
+		var i ListJobsRow
+		if err := rows.Scan(
+			&i.Job.ID,
+			&i.Job.ScheduleID,
+			&i.Job.ClusterID,
+			&i.Job.GreenhouseID,
+			&i.Job.RecipeID,
+			&i.Job.StartAt,
+			&i.Job.PlannedStartAt,
+			&i.Job.State,
+			&i.Job.Step,
+			&i.Job.StartedAt,
+			&i.Job.EndedAt,
+			&i.Job.FaultCode,
+			&i.Job.Source,
+			&i.Job.CreatedAt,
+			&i.Job.UpdatedAt,
+			&i.GreenhouseNo,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
 
 const listJobsForSync = `-- name: ListJobsForSync :many
 SELECT j.id, j.start_at, j.state, g.no AS greenhouse_no, r.dosing_pair, r.pre_s, r.dose_s, r.flush_s,
@@ -81,5 +502,96 @@ WHERE id = ANY($1::text[]) AND state = 'planned'
 
 func (q *Queries) MarkJobsSynced(ctx context.Context, ids []string) error {
 	_, err := q.db.Exec(ctx, markJobsSynced, ids)
+	return err
+}
+
+const markMissedJobs = `-- name: MarkMissedJobs :many
+UPDATE jobs SET state = 'missed', updated_at = now()
+WHERE state IN ('planned', 'synced') AND start_at < $1
+RETURNING id, schedule_id, cluster_id, greenhouse_id, recipe_id, start_at, planned_start_at, state, step, started_at, ended_at, fault_code, source, created_at, updated_at
+`
+
+func (q *Queries) MarkMissedJobs(ctx context.Context, cutoff time.Time) ([]Job, error) {
+	rows, err := q.db.Query(ctx, markMissedJobs, cutoff)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Job{}
+	for rows.Next() {
+		var i Job
+		if err := rows.Scan(
+			&i.ID,
+			&i.ScheduleID,
+			&i.ClusterID,
+			&i.GreenhouseID,
+			&i.RecipeID,
+			&i.StartAt,
+			&i.PlannedStartAt,
+			&i.State,
+			&i.Step,
+			&i.StartedAt,
+			&i.EndedAt,
+			&i.FaultCode,
+			&i.Source,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const resetJobsPlanned = `-- name: ResetJobsPlanned :exec
+UPDATE jobs SET state = 'planned', updated_at = now()
+WHERE id = ANY($1::text[]) AND state = 'synced'
+`
+
+func (q *Queries) ResetJobsPlanned(ctx context.Context, ids []string) error {
+	_, err := q.db.Exec(ctx, resetJobsPlanned, ids)
+	return err
+}
+
+const upsertScheduledJob = `-- name: UpsertScheduledJob :exec
+INSERT INTO jobs (id, schedule_id, cluster_id, greenhouse_id, recipe_id, start_at, planned_start_at, state, source)
+VALUES ($1, $2, $3, $4, $5, $6, $7, 'planned', 'schedule')
+ON CONFLICT (id) DO UPDATE
+SET schedule_id      = excluded.schedule_id,
+    greenhouse_id    = excluded.greenhouse_id,
+    recipe_id        = excluded.recipe_id,
+    planned_start_at = excluded.planned_start_at,
+    start_at         = excluded.start_at,
+    state            = CASE WHEN jobs.start_at <> excluded.start_at OR jobs.recipe_id <> excluded.recipe_id
+                                 OR jobs.greenhouse_id <> excluded.greenhouse_id
+                            THEN 'planned' ELSE jobs.state END,
+    updated_at       = now()
+WHERE jobs.state IN ('planned', 'synced')
+`
+
+type UpsertScheduledJobParams struct {
+	ID             string    `json:"id"`
+	ScheduleID     *int64    `json:"schedule_id"`
+	ClusterID      int64     `json:"cluster_id"`
+	GreenhouseID   int64     `json:"greenhouse_id"`
+	RecipeID       int64     `json:"recipe_id"`
+	StartAt        time.Time `json:"start_at"`
+	PlannedStartAt time.Time `json:"planned_start_at"`
+}
+
+func (q *Queries) UpsertScheduledJob(ctx context.Context, arg UpsertScheduledJobParams) error {
+	_, err := q.db.Exec(ctx, upsertScheduledJob,
+		arg.ID,
+		arg.ScheduleID,
+		arg.ClusterID,
+		arg.GreenhouseID,
+		arg.RecipeID,
+		arg.StartAt,
+		arg.PlannedStartAt,
+	)
 	return err
 }

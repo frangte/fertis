@@ -5,6 +5,7 @@ package model
 
 import (
 	"encoding/json"
+	"fmt"
 	"time"
 
 	"ferti/internal/server/store"
@@ -133,4 +134,96 @@ func (e *Error) Error() string { return e.Code + ": " + e.Message }
 
 func Err(status int, code, msg string) *Error {
 	return &Error{Status: status, Code: code, Message: msg}
+}
+
+type Job struct {
+	ID             string     `json:"id"`
+	ScheduleID     *int64     `json:"schedule_id"`
+	ClusterID      int64      `json:"cluster_id"`
+	GreenhouseID   int64      `json:"greenhouse_id"`
+	GreenhouseNo   int        `json:"greenhouse_no"`
+	RecipeID       int64      `json:"recipe_id"`
+	StartAt        time.Time  `json:"start_at"`
+	PlannedStartAt time.Time  `json:"planned_start_at"`
+	Shifted        bool       `json:"shifted"`
+	State          string     `json:"state"`
+	Step           string     `json:"step"`
+	StartedAt      *time.Time `json:"started_at"`
+	EndedAt        *time.Time `json:"ended_at"`
+	FaultCode      string     `json:"fault_code"`
+	Source         string     `json:"source"`
+}
+
+func JobFrom(j store.Job, greenhouseNo int16) Job {
+	return Job{ID: j.ID, ScheduleID: j.ScheduleID, ClusterID: j.ClusterID, GreenhouseID: j.GreenhouseID, GreenhouseNo: int(greenhouseNo),
+		RecipeID: j.RecipeID, StartAt: j.StartAt, PlannedStartAt: j.PlannedStartAt, Shifted: !j.StartAt.Equal(j.PlannedStartAt),
+		State: j.State, Step: j.Step, StartedAt: j.StartedAt, EndedAt: j.EndedAt, FaultCode: j.FaultCode, Source: j.Source}
+}
+
+type Recipe struct {
+	ID         int64    `json:"id"`
+	FarmID     int64    `json:"farm_id"`
+	Name       string   `json:"name"`
+	DosingPair int      `json:"dosing_pair"`
+	PreS       int      `json:"pre_s"`
+	DoseS      int      `json:"dose_s"`
+	FlushS     int      `json:"flush_s"`
+	ECMin      *float64 `json:"ec_min"`
+	ECMax      *float64 `json:"ec_max"`
+	PHMin      *float64 `json:"ph_min"`
+	PHMax      *float64 `json:"ph_max"`
+	StopOnEC   bool     `json:"stop_on_ec"`
+}
+
+func RecipeFrom(r store.Recipe) Recipe {
+	return Recipe{ID: r.ID, FarmID: r.FarmID, Name: r.Name, DosingPair: int(r.DosingPair), PreS: int(r.PreS), DoseS: int(r.DoseS),
+		FlushS: int(r.FlushS), ECMin: r.EcMin, ECMax: r.EcMax, PHMin: r.PhMin, PHMax: r.PhMax, StopOnEC: r.StopOnEc}
+}
+
+type Schedule struct {
+	ID           int64   `json:"id"`
+	ClusterID    int64   `json:"cluster_id"`
+	GreenhouseID int64   `json:"greenhouse_id"`
+	RecipeID     int64   `json:"recipe_id"`
+	StartTime    string  `json:"start_time"`   // HH:MM, farm-local
+	DaysOfWeek   []int   `json:"days_of_week"` // ISO 1=Mon..7=Sun
+	ValidFrom    *string `json:"valid_from"`   // YYYY-MM-DD
+	ValidTo      *string `json:"valid_to"`
+	Enabled      bool    `json:"enabled"`
+}
+
+func ScheduleFrom(s store.Schedule) Schedule {
+	out := Schedule{ID: s.ID, ClusterID: s.ClusterID, GreenhouseID: s.GreenhouseID, RecipeID: s.RecipeID,
+		StartTime: ClockString(s.StartTime.Microseconds), DaysOfWeek: make([]int, 0, len(s.DaysOfWeek)), Enabled: s.Enabled}
+	for _, d := range s.DaysOfWeek {
+		out.DaysOfWeek = append(out.DaysOfWeek, int(d))
+	}
+	out.ValidFrom, out.ValidTo = dateString(s.ValidFrom.Time, s.ValidFrom.Valid), dateString(s.ValidTo.Time, s.ValidTo.Valid)
+	return out
+}
+
+// ClockString formats microseconds since midnight as HH:MM.
+func ClockString(us int64) string {
+	m := us / 60_000_000
+	return fmt.Sprintf("%02d:%02d", m/60, m%60)
+}
+
+func dateString(t time.Time, valid bool) *string {
+	if !valid {
+		return nil
+	}
+	s := t.Format(time.DateOnly)
+	return &s
+}
+
+// Alarm's store row already has exactly the docs/api.md JSON shape.
+type Alarm = store.Alarm
+
+type Event struct {
+	TS         time.Time       `json:"ts"`
+	ReceivedAt time.Time       `json:"received_at"`
+	Seq        int64           `json:"seq"`
+	Type       string          `json:"type"`
+	Replayed   bool            `json:"replayed"`
+	Payload    json.RawMessage `json:"payload"` // the full event as sent by the device
 }

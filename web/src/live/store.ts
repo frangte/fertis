@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { Device, LiveState, Telemetry, TelemetryPoint, WsMsg } from '../api/types'
+import type { Alarm, Device, LiveState, Telemetry, TelemetryPoint, WsMsg } from '../api/types'
 import { mergePoints, toPoint, type Point } from './merge'
 
 /** End-to-end latency of the last telemetry message for a cluster (ms). */
@@ -13,6 +13,8 @@ interface LiveStore {
   series: Record<number, Point[]>
   latency: Record<number, Latency>
   pending: Record<string, Device>
+  /** Unacknowledged alarms (any severity), kept live from WS; drives the toast/sound notifier. */
+  openAlarms: Record<number, Alarm>
   farmId: number | null
 
   setWsStatus: (s: WsStatus) => void
@@ -21,6 +23,7 @@ interface LiveStore {
   seedSeries: (clusterId: number, pts: TelemetryPoint[]) => void
   setPending: (devs: Device[]) => void
   removePending: (id: string) => void
+  setOpenAlarms: (a: Alarm[]) => void
   ingest: (m: WsMsg) => void
 }
 
@@ -32,6 +35,7 @@ export const useLive = create<LiveStore>((set) => ({
   series: {},
   latency: {},
   pending: {},
+  openAlarms: {},
   farmId: savedFarm,
 
   setWsStatus: (wsStatus) => set({ wsStatus }),
@@ -48,6 +52,8 @@ export const useLive = create<LiveStore>((set) => ({
     const { [id]: _, ...rest } = st.pending
     return { pending: rest }
   }),
+
+  setOpenAlarms: (list) => set({ openAlarms: Object.fromEntries(list.filter((a) => !a.acked_at).map((a) => [a.id, a])) }),
 
   ingest: (m) => set((st) => {
     const cid = m.cluster_id
@@ -85,6 +91,12 @@ export const useLive = create<LiveStore>((set) => ({
         if (d.claim_state === 'pending') return { pending: { ...st.pending, [d.id]: d } }
         const { [d.id]: _, ...rest } = st.pending
         return { pending: rest }
+      }
+      case 'alarm': {
+        const a = m.data as Alarm
+        if (!a.acked_at) return { openAlarms: { ...st.openAlarms, [a.id]: a } }
+        const { [a.id]: _, ...rest } = st.openAlarms
+        return { openAlarms: rest }
       }
       default:
         return {}

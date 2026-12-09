@@ -43,8 +43,13 @@ const scene = createScene(viewport, {
     else if (pick.kind === 'mode') ctx.post('fault', { name: 'mode.manual', on: s.plant.auto_mode });
     else if (pick.kind === 'reset') ctx.post('reset', {});
     else if (pick.kind === 'switch') {
-      if (s.plant.auto_mode) { toast(t('handOnlyManual'), false); return; }
       const [kind, n] = pick.name.split('.');
+      if (s.plant.auto_mode) {
+        // Auto: the switch acts as a local HMI request through the firmware interlocks (hub `relay`).
+        const [board, ch] = kind === 'pump' ? ['b8', 6] : kind === 'zone' ? ['b8', +n] : ['e8', +n];
+        ctx.post('relay', { board, channel: ch, on: !s.io[board][ch - 1] });
+        return;
+      }
       const cur = kind === 'pump' ? s.plant.manual.pump : s.plant.manual[kind + 's'][n - 1];
       ctx.post('switch', { name: pick.name, on: !cur });
     }

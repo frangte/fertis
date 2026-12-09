@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mergePoints, WINDOW_MS, type Point } from './merge'
+import { mergePoints, replayedRanges, WINDOW_MS, type Point } from './merge'
 
 const pt = (t: number, seq?: number, replayed = false): Point => ({
   t, seq, pressure_bar: t, pressure2_bar: null, ec: null, ph: null, water_temp_c: null, replayed,
@@ -36,5 +36,12 @@ describe('mergePoints', () => {
     const a = [pt(now - 2000, 1)]
     mergePoints(a, [pt(now - 1000, 2)], now)
     expect(a).toHaveLength(1)
+  })
+})
+
+describe('replayedRanges', () => {
+  it('returns one range per run of replayed points, ending at the next live point', () => {
+    const pts = [pt(1), pt(2, undefined, true), pt(3, undefined, true), pt(4), pt(5, undefined, true)]
+    expect(replayedRanges(pts)).toEqual([[2, 4], [5, 5]])
   })
 })

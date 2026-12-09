@@ -50,8 +50,8 @@ const dicts = {
     'f.contactor_stuck_open': 'Contactor kẹt mở', 'f.thermal_trip': 'Rơ-le nhiệt nhảy', 'f.empty': 'Bồn cạn',
     'f.clog': 'Hệ số tắc (%)',
     // cabinet
-    cabinet: 'Tủ điện', handPump: 'Công tắc tay bơm', handZone: 'Công tắc tay van nhà {n}', handPair: 'Công tắc tay cặp {n}',
-    handOnlyManual: 'Công tắc tay chỉ có tác dụng ở chế độ Tay',
+    cabinet: 'Tủ điện', handPump: 'Công tắc tay bơm (Tự động: yêu cầu relay qua firmware)', handZone: 'Công tắc tay van nhà {n}', handPair: 'Công tắc tay cặp {n}',
+    handOnlyManual: 'Ở chế độ Tự động, công tắc gửi yêu cầu relay qua khóa liên động firmware',
   },
 };
 let lang = 'vi';

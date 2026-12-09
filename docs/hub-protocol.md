@@ -6,7 +6,7 @@ Go types: `internal/sim/simapi`. Shared by `internal/sim/hub` + `cmd/simdevice` 
 
 - Every `simdevice` process runs one cluster (plant + halsim + fw + MQTT link).
 - The first process to bind `127.0.0.1:{-port}` becomes the **hub**: it serves the web UI, the REST API and `/ws`, and accepts peers on `/peer`. It is also a device itself (local, not through a socket).
-- The other processes connect as **peers** to `ws://127.0.0.1:7007/peer?id={id}`. If the link drops: back off 1–5 s (with jitter), try to bind first (become hub), otherwise reconnect as a peer.
+- The other processes connect as **peers** to `ws://127.0.0.1:7007/peer?id={id}`. If the link drops after lasting > 500 ms, try to bind immediately (become hub), otherwise reconnect as a peer; shorter links back off 1–5 s with jitter (avoids a tight loop when the hub rejects a peer). The hub closes its listener before its peer sockets on shutdown.
 - The UI reconnects to `/ws` with backoff and re-selects the last viewed device.
 
 ## Peer ↔ hub (`/peer`, JSON text frames, `simapi.Msg`)

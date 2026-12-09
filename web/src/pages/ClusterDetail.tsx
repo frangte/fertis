@@ -1,14 +1,18 @@
-import { useMemo } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { api } from '../api/client'
 import type { Cluster, Telemetry } from '../api/types'
 import { useLive } from '../live/store'
 import { useSubscription } from '../live/ws'
 import { activeZone, useClusterSeries, useSeedLive } from '../live/hooks'
-import { WINDOW_MS, type Point } from '../live/merge'
-import { EChart } from '../components/EChart'
+import { WINDOW_MS } from '../live/merge'
+import { ReplayedLegend, TripleChart } from '../components/TripleChart'
+import { RigDiagram } from '../components/RigDiagram'
+import { ClusterControls } from '../components/ClusterControls'
+import { ConfigEditor } from '../components/ConfigEditor'
+import { CommandLog } from '../components/CommandLog'
 import { ms, num } from '../format'
 
 export function ClusterDetail() {
@@ -36,8 +40,12 @@ export function ClusterDetail() {
         <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${live?.online ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'}`}>
           {live?.online ? t('cluster.online') : t('cluster.offline')}
         </span>
-        <PingButton clusterId={id} />
       </div>
+
+      <section className="card space-y-3">
+        <ClusterControls cluster={cluster} live={live} />
+        <RigDiagram tel={tel} cluster={cluster} />
+      </section>
 
       {live?.fault && (
         <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 font-medium text-red-700">
@@ -69,11 +77,27 @@ export function ClusterDetail() {
       <section className="card">
         <h2 className="mb-2 font-semibold">{t('cluster.chart15')}</h2>
         {points.length === 0 ? <p className="text-sm text-slate-500">{t('cluster.noData')}</p> : null}
-        <Chart15 points={points} labels={[t('cluster.pressure') + ' (bar)', t('cluster.ec') + ' (mS/cm)', t('cluster.ph')]} />
+        <TripleChart points={points} min={Date.now() - WINDOW_MS} max={Date.now()} />
+        {points.some((p) => p.replayed) && <ReplayedLegend />}
       </section>
 
-      <IOPanel tel={tel} cluster={cluster} />
+      <Collapsible title={t('cluster.io')}><IOPanel tel={tel} cluster={cluster} /></Collapsible>
+      <Collapsible title={t('config.title')}><ConfigEditor cluster={cluster} /></Collapsible>
+      <section className="card">
+        <h2 className="mb-3 font-semibold">{t('commands.title')}</h2>
+        <CommandLog clusterId={id} />
+      </section>
     </div>
+  )
+}
+
+function Collapsible({ title, children }: { title: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <details className="card" open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
+      <summary className="cursor-pointer font-semibold">{title}</summary>
+      {open && <div className="mt-3">{children}</div>}
+    </details>
   )
 }
 
@@ -84,50 +108,6 @@ function Reading({ label, value, unit }: { label: string; value: string; unit: s
       <div className="font-mono text-2xl tabular-nums">{value}<span className="ml-1 text-sm text-slate-500">{unit}</span></div>
     </div>
   )
-}
-
-function PingButton({ clusterId }: { clusterId: number }) {
-  const { t } = useTranslation()
-  const m = useMutation({ mutationFn: () => api.ping(clusterId) })
-  let msg = ''
-  if (m.isPending) msg = t('cluster.pinging')
-  else if (m.isError) msg = t('common.error', { msg: m.error.message })
-  else if (m.data) msg = !m.data.ack ? t('cluster.noAck') : m.data.ack.ok ? t('cluster.rtt', { ms: m.data.ack.rtt_ms }) : t('cluster.rejected', { reason: m.data.ack.reason })
-  return (
-    <span className="ml-auto flex items-center gap-2">
-      <span className="text-sm text-slate-600" role="status">{msg}</span>
-      <button className="btn-ghost py-1" disabled={m.isPending} onClick={() => m.mutate()}>{t('cluster.ping')}</button>
-    </span>
-  )
-}
-
-const COLORS = ['#2563eb', '#059669', '#d97706']
-const FIELDS = ['pressure_bar', 'ec', 'ph'] as const
-
-/** Three stacked panels sharing one time axis: pressure, EC, pH. */
-function Chart15({ points, labels }: { points: Point[]; labels: string[] }) {
-  const option = useMemo(() => {
-    const now = Date.now()
-    const grids = FIELDS.map((_, i) => ({ left: 48, right: 12, top: `${7 + i * 32}%`, height: '22%' }))
-    return {
-      animation: false,
-      tooltip: { trigger: 'axis' },
-      axisPointer: { link: [{ xAxisIndex: 'all' }] },
-      grid: grids,
-      xAxis: FIELDS.map((_, i) => ({
-        type: 'time', gridIndex: i, min: now - WINDOW_MS, max: now, axisLabel: { show: i === FIELDS.length - 1 },
-      })),
-      yAxis: FIELDS.map((_, i) => ({
-        type: 'value', gridIndex: i, scale: true, name: labels[i], nameTextStyle: { align: 'left' }, splitNumber: 3,
-      })),
-      series: FIELDS.map((f, i) => ({
-        type: 'line', name: labels[i], xAxisIndex: i, yAxisIndex: i, showSymbol: false, connectNulls: false,
-        lineStyle: { width: 1.5, color: COLORS[i] }, itemStyle: { color: COLORS[i] },
-        data: points.map((p) => [p.t, p[f]]),
-      })),
-    }
-  }, [points, labels])
-  return <EChart option={option} className="h-80 w-full" />
 }
 
 function Bit({ on, label, danger }: { on: boolean; label: string; danger?: boolean }) {
@@ -152,9 +132,7 @@ function IOPanel({ tel, cluster }: { tel: Telemetry | null; cluster: Cluster }) 
   const e8Label = (i: number) => i < 5 ? `R${i + 1} · ${t('io.pair', { n: i + 1 })}${pairName(i + 1) ? ` (${pairName(i + 1)})` : ''}` : `R${i + 1} · ${t('io.spare')}`
 
   return (
-    <section className="card">
-      <h2 className="mb-3 font-semibold">{t('cluster.io')}</h2>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div><h3 className="mb-2 text-sm font-semibold text-slate-600">{t('io.b8')}</h3>
           <ul className="space-y-1">{b8.map((on, i) => <Bit key={i} on={on} label={b8Label(i)} danger={i === 6} />)}</ul></div>
         <div><h3 className="mb-2 text-sm font-semibold text-slate-600">{t('io.e8')}</h3>
@@ -168,7 +146,6 @@ function IOPanel({ tel, cluster }: { tel: Telemetry | null; cluster: Cluster }) 
           </ul>
           <p className="mt-3 font-mono text-xs text-slate-500">AI mA: {tel?.ai_ma.map((v) => v.toFixed(2)).join(' / ') ?? '—'}</p>
         </div>
-      </div>
-    </section>
+    </div>
   )
 }

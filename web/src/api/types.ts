@@ -52,7 +52,7 @@ export interface LiveState {
 export interface TelemetryPoint {
   ts: string; pressure_bar: number | null; pressure2_bar: number | null; ec: number | null; ph: number | null
   water_temp_c: number | null; replayed: boolean; state?: string; b8_relays?: string; e8_relays?: string
-  seq?: number // present on points that came from WS
+  seq: number | null // null for bucketed points
 }
 
 export interface Alarm {
@@ -84,5 +84,23 @@ export interface WsMsg<T = unknown> {
   type: WsType; farm_id: number | null; cluster_id: number | null; device_id: string
   device_ts: string | null; received_at: string; pushed_at: string; data: T
 }
+
+export interface Recipe {
+  id: number; farm_id: number; name: string; dosing_pair: number; pre_s: number; dose_s: number; flush_s: number
+  ec_min: number | null; ec_max: number | null; ph_min: number | null; ph_max: number | null; stop_on_ec: boolean
+}
+
+export interface Schedule {
+  id: number; cluster_id: number; greenhouse_id: number; recipe_id: number; start_time: string // "HH:MM"
+  days_of_week: number[] // ISO 1=Mon..7=Sun
+  valid_from: string | null; valid_to: string | null; enabled: boolean
+}
+
+export type PreviewJob = Job & { conflict?: string }
+export interface PreviewWarning { job_id: string; kind: 'shifted' | 'overlap'; message: string }
+export interface Preview { items: PreviewJob[]; warnings: PreviewWarning[] }
+
+export interface DeviceEvent { seq: number; ts: string; type: string; job_id?: string; replayed?: boolean; data?: Record<string, unknown> }
+export interface JobDetail { job: Job; steps: { step: string; ts: string }[]; events: DeviceEvent[]; telemetry: TelemetryPoint[] }
 
 export interface Items<T> { items: T[] }

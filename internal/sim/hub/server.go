@@ -26,6 +26,7 @@ type hub struct {
 	log   *slog.Logger
 
 	mu     sync.Mutex
+	closed bool // set by closeAll: late websocket upgrades are refused
 	devs   map[string]*entry
 	uis    map[*client]struct{}
 	reqSeq atomic.Int64
@@ -69,10 +70,13 @@ func (h *hub) routes() http.Handler {
 	mux.HandleFunc("POST /api/devices/{id}/{action}", h.action)
 	mux.HandleFunc("GET /ws", h.uiWS)
 	mux.HandleFunc("GET /peer", h.peerWS)
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) { // every API reply is a Result, even 404/405
+		writeJSON(w, 404, simapi.Result{Reason: "not found"})
+	})
 	if h.ui != nil {
-		mux.Handle("GET /", http.FileServerFS(h.ui))
+		mux.Handle("/", http.FileServerFS(h.ui))
 	} else {
-		mux.HandleFunc("GET /", func(w http.ResponseWriter, _ *http.Request) {
+		mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			io.WriteString(w, `<!doctype html><meta charset="utf-8"><title>ferti sim hub</title>
 <h1>ferti simulator hub</h1><p>3D UI not built yet. API: <a href="/api/devices">/api/devices</a></p>`)
@@ -183,6 +187,7 @@ func (h *hub) broadcast(b []byte) {
 func (h *hub) closeAll() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	h.closed = true
 	for _, e := range h.devs {
 		if e.peer != nil {
 			e.peer.conn.CloseNow()
@@ -309,6 +314,10 @@ func (h *hub) uiWS(w http.ResponseWriter, r *http.Request) {
 	defer c.CloseNow()
 	cl := &client{conn: c, send: make(chan []byte, 1024)}
 	h.mu.Lock()
+	if h.closed {
+		h.mu.Unlock()
+		return
+	}
 	h.uis[cl] = struct{}{}
 	initial := [][]byte{}
 	for id, e := range h.devs {
@@ -364,6 +373,10 @@ func (h *hub) peerWS(w http.ResponseWriter, r *http.Request) {
 	c.SetReadLimit(4 << 20)
 	p := &peerConn{conn: c, pending: map[string]chan simapi.Result{}}
 	h.mu.Lock()
+	if h.closed {
+		h.mu.Unlock()
+		return
+	}
 	if _, dup := h.devs[id]; dup {
 		h.mu.Unlock()
 		c.Close(websocket.StatusPolicyViolation, "duplicate device id")

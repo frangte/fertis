@@ -1,5 +1,5 @@
-// Real transport: same-origin REST + /ws with auto-reconnect (backoff ≤ 2 s,
-// so the UI is back well within 5 s after a hub failover).
+// Real transport: same-origin REST + /ws with auto-reconnect (backoff ≤ 1 s:
+// after a hub failover the UI is back ≤ 1 s after the new hub binds).
 export function createTransport({ onMessage, onStatus }) {
   let ws, backoff = 250, closed = false;
   function connect() {
@@ -11,7 +11,7 @@ export function createTransport({ onMessage, onStatus }) {
       if (closed) return;
       onStatus('lost');
       setTimeout(connect, backoff);
-      backoff = Math.min(backoff * 2, 2000);
+      backoff = Math.min(backoff * 2, 1000);
     };
     ws.onerror = () => ws.close();
   }

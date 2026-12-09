@@ -21,6 +21,7 @@ import (
 	"ferti/internal/sim/hal"
 	"ferti/internal/sim/hal/halsim"
 	"ferti/internal/sim/plant"
+	"ferti/internal/sim/scenario"
 	"ferti/internal/sim/simapi"
 	"ferti/pkg/protocol"
 )
@@ -77,6 +78,7 @@ type Device struct {
 	powerOnAt    time.Time
 	rtFaults     map[string]simapi.ActiveFault
 	wdTimeout    time.Duration
+	scen         *scenario.Runner
 
 	link  netLink
 	flash hal.Flash
@@ -213,6 +215,9 @@ func (d *Device) step(now time.Time, dt time.Duration) {
 	if !d.netDownUntil.IsZero() && !now.Before(d.netDownUntil) {
 		d.endNetDown()
 	}
+	if d.scen != nil && !d.scen.Done() {
+		d.scen.Step() // also while powered off: power_loss waits through the outage
+	}
 	if d.fw == nil {
 		return
 	}
@@ -306,8 +311,6 @@ func (d *Device) Handle(method string, data json.RawMessage) simapi.Result {
 			return fail(protocol.ReasonBadPayload)
 		}
 		return d.runNowServer(req)
-	case "scenario":
-		return fail("not_implemented") // Wave 2: internal/sim/scenario
 	}
 	res := make(chan simapi.Result, 1)
 	f := func() { res <- d.handleOnLoop(method, data) }
@@ -363,6 +366,12 @@ func (d *Device) handleOnLoop(method string, data json.RawMessage) simapi.Result
 			return fail("power_off")
 		}
 		return result(d.fw.ResetFault())
+	case "scenario":
+		var r simapi.ScenarioReq
+		if json.Unmarshal(data, &r) != nil || r.Name == "" {
+			return fail(protocol.ReasonBadPayload)
+		}
+		return result(d.startScenario(r.Name))
 	}
 	return fail(protocol.ReasonUnknownCmd)
 }
@@ -458,9 +467,14 @@ func (d *Device) buildSnapshot() {
 	d.mu.Lock()
 	conn.LastTx, conn.LastRx, conn.LastSeq = d.lastTx, d.lastRx, d.lastSeq
 	d.mu.Unlock()
+	var sc *simapi.ScenarioState
+	if d.scen != nil {
+		st := d.scen.State()
+		sc = &st
+	}
 	d.snap.Store(&simapi.Snapshot{
-		DeviceID: d.cfg.ID, TS: protocol.T(now), Conn: conn, FW: fws, IO: d.io.Snapshot(),
-		Plant: d.plant.Snapshot(), Overrides: d.plant.Overrides(), Faults: faults, Compare: d.compare.Load(),
+		DeviceID: d.cfg.ID, TS: protocol.T(now), Greenhouses: d.cfg.Greenhouses, Conn: conn, FW: fws, IO: d.io.Snapshot(),
+		Plant: d.plant.Snapshot(), Overrides: d.plant.Overrides(), Faults: faults, Scenario: sc, Compare: d.compare.Load(),
 	})
 }
 

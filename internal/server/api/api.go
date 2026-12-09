@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"ferti/internal/server/alert"
 	"ferti/internal/server/command"
 	"ferti/internal/server/emqxhook"
 	"ferti/internal/server/live"
@@ -48,6 +49,8 @@ type Server struct {
 	Hub    *ws.Hub
 	Bus    *command.Bus
 	Syncer *scheduler.Syncer
+	Sched  *scheduler.Scheduler
+	Alerts *alert.Service
 	Prov   *provision.Service
 	Hook   *emqxhook.Hook
 	Log    *slog.Logger
@@ -82,8 +85,30 @@ func (s *Server) Routes() http.Handler {
 			r.Get("/clusters/{id}", s.getCluster)
 			r.Patch("/clusters/{id}/config", s.patchConfig)
 			r.Post("/clusters/{id}/ping", s.ping)
+			r.Post("/clusters/{id}/run-now", s.runNow)
+			r.Post("/clusters/{id}/stop", s.stop)
+			r.Post("/clusters/{id}/reset-fault", s.resetFault)
 			r.Get("/clusters/{id}/telemetry", s.telemetry)
 			r.Get("/clusters/{id}/commands", s.commands)
+
+			r.Get("/recipes", s.listRecipes)
+			r.Post("/recipes", s.createRecipe)
+			r.Get("/recipes/{id}", s.getRecipe)
+			r.Patch("/recipes/{id}", s.patchRecipe)
+			r.Delete("/recipes/{id}", s.deleteRecipe)
+
+			r.Get("/schedules", s.listSchedules)
+			r.Post("/schedules", s.createSchedule)
+			r.Get("/schedules/preview", s.previewSchedules)
+			r.Get("/schedules/{id}", s.getSchedule)
+			r.Patch("/schedules/{id}", s.patchSchedule)
+			r.Delete("/schedules/{id}", s.deleteSchedule)
+
+			r.Get("/jobs", s.listJobs)
+			r.Get("/jobs/{id}", s.getJob)
+
+			r.Get("/alarms", s.listAlarms)
+			r.Post("/alarms/{id}/ack", s.ackAlarm)
 		})
 	})
 	return r

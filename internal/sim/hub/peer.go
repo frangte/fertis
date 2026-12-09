@@ -13,12 +13,13 @@ import (
 )
 
 // runPeer joins the hub at addr and serves it until the link drops.
-func runPeer(ctx context.Context, addr string, dev Device, log *slog.Logger) error {
+// joined reports whether the link was ever established.
+func runPeer(ctx context.Context, addr string, dev Device, log *slog.Logger) (joined bool, err error) {
 	dctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	c, _, err := websocket.Dial(dctx, "ws://"+addr+"/peer?id="+url.QueryEscape(dev.ID()), nil)
 	cancel()
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer c.CloseNow()
 	c.SetReadLimit(4 << 20)
@@ -32,11 +33,11 @@ func runPeer(ctx context.Context, addr string, dev Device, log *slog.Logger) err
 		return c.Write(wctx, websocket.MessageText, mustJSON(m))
 	}
 	if err := write(simapi.Msg{Type: "hello", DeviceID: dev.ID()}); err != nil {
-		return err
+		return true, err
 	}
 	for _, m := range dev.History() {
 		if err := write(m); err != nil {
-			return err
+			return true, err
 		}
 	}
 	logs := make(chan simapi.Msg, 1024)
@@ -73,7 +74,7 @@ func runPeer(ctx context.Context, addr string, dev Device, log *slog.Logger) err
 	for {
 		_, data, err := c.Read(pctx)
 		if err != nil {
-			return err
+			return true, err
 		}
 		var m simapi.Msg
 		if json.Unmarshal(data, &m) != nil || m.Type != "request" {

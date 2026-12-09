@@ -520,6 +520,8 @@ const (
 	ReasonInterlock          = "interlock"
 	ReasonBadPayload         = "bad_payload"
 	ReasonUnknownCmd         = "unknown_cmd"
+	ReasonLateStart          = "late_start"         // due job not started within 5 min of start_at
+	ReasonReliefInProgress   = "relief_in_progress" // reset refused while the FAULT relief valve is open
 )
 
 // ---------- provisioning (HTTP) ----------

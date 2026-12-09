@@ -80,3 +80,42 @@ One line each: decision — reason. Spec = docs/SPEC.md. Agents report theirs; t
 ## Gate 1 (integration)
 - EMQX starts after the server (`depends_on: server healthy`) — EMQX marks the HTTP auth resource down if the hook is unreachable at boot and rechecks only every ~15 s; `make infra` uses `--no-deps`.
 - Healthchecks use 127.0.0.1 — `localhost` resolves to ::1 in Alpine, while Vite listens on IPv4.
+
+## Wave 2 — device core and scenarios (A)
+- A due job is never started more than 5 min after its `start_at`, even after a tick gap or clock jump (`late_start`) — found live: after host sleep, sims started overdue jobs and broke the farm pump limit.
+- Reset during the FAULT relief window answers `relief_in_progress` — a specific reason the UI can explain.
+- Scenarios leave their faults/overrides in place when finished (the UI keeps showing the cause); `clear` removes them; only `estop` (released after 5 s) and `rs485_e8_lost` (restored after 20 s) undo themselves.
+- Each scenario has a timeout ending in a ⚠ narration; waiting for a job gives up after 20 min.
+- `contactor_stuck` = welded contactor (the dangerous case); it latches only when fw cuts R6 at the end of FLUSH.
+- `pressure_open_wire` does not wait for a job; running → latched fault, idle → warning and every start refused.
+- Overpressure scenarios usually latch `pressure_switch` before `overpressure` — both Khẩn; e2e accepts any critical alarm.
+
+## Wave 2 — backend (B)
+- Estimated job time = pre + dose + flush + t_valve + t_rise + t_stop + 30 s margin.
+- Scheduled job id `j-YYYYMMDD-HHMM-cNN-gN-sS` from the planned local time and schedule id — re-planning is idempotent.
+- Only future, not-yet-started scheduled jobs are replaced; running and due jobs keep their pump slot.
+- Placement is greedy in planned order; a job that doesn't fit moves to the earliest end among overlapping jobs, rounded up to the second; the limit counts the whole farm, and one job per cluster.
+- Schedules on disabled greenhouses produce no jobs; a recipe edit re-sends the schedule to clusters with future jobs using it; run-now triggers re-planning.
+- Jobs become `synced`, and refused run-nows `failed`, when the ack is recorded — late acks count too.
+- Alarm dedupe key = device + code + job (each missed job gets its own alarm); `Notifier` receives raised/cleared/acked.
+- `POST /recipes` and `/schedules` return 201; PATCH merges (null clears a nullable bound); `/schedules/preview` range ≤ 14 days; `GET /jobs` also accepts `farm_id`.
+
+## Wave 2 — management UI (C)
+- Command buttons are never disabled by state: the device decides and the UI shows its reason (criterion 9 is visible from the UI).
+- WS `job_update`/`alarm`/`cmd_ack` refetch the affected lists; telemetry never refetches.
+- Alarm toasts bottom-right, at most 3 + "+N"; sound by WebAudio (no asset); repeat every 5 min until acked.
+- Replayed data in job charts = amber band + dashed line.
+
+## Wave 2 — simulator runtime (D)
+- `clear` means back to normal: power restored, network up, fw unstuck.
+- A peer whose hub link lasted > 500 ms binds immediately; shorter links back off 1–5 s (no tight loop on a duplicate-id rejection). The hub closes its listener before its peer sockets on shutdown (a fast peer could re-join a dying hub). Failover measured at ~60 ms.
+- A finished scenario stays in `Snapshot.scenario` until the next one starts.
+
+## Wave 2 — 3D UI (E)
+- Hand switches send `/relay` (fw-checked) in Auto and `/switch` (physical) in Manual.
+- Labels are decluttered by priority: anything with a fault or override always shows, active beats idle.
+- UI reconnect retry capped at 1 s so a failover stays well under 5 s.
+
+## Wave 3 (e2e)
+- `scripts/e2e.sh` runs its own sims (run-unique ids) on hub port 7077 and its own farm — it never touches dev sims on 7007, and reruns need no cleanup.
+- e2e runs under `caffeinate -i` — a sleeping laptop pauses the sims and breaks real-time checks.

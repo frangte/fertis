@@ -1,7 +1,33 @@
 {
-  "app": { "name": "Ferti", "subtitle": "Greenhouse fertigation" },
-  "nav": { "overview": "Overview", "schedule": "Schedule", "recipes": "Recipes", "jobs": "Job history", "alarms": "Alarms", "logout": "Log out" },
-  "ws": { "open": "Live", "connecting": "Connecting…", "closed": "Disconnected" },
-  "login": { "title": "Sign in", "username": "Username", "password": "Password", "submit": "Sign in", "failed": "Wrong username or password" },
-  "common": { "save": "Save", "cancel": "Cancel", "loading": "Loading…", "error": "Error: {{msg}}", "none": "—", "comingSoon": "Coming in a later step." }
+  "app": {
+    "name": "Ferti",
+    "subtitle": "Greenhouse fertigation"
+  },
+  "nav": {
+    "overview": "Overview",
+    "schedule": "Schedule",
+    "recipes": "Recipes",
+    "jobs": "Job history",
+    "alarms": "Alarms",
+    "logout": "Log out"
+  },
+  "ws": {
+    "open": "Live",
+    "connecting": "Connecting…",
+    "closed": "Disconnected"
+  },
+  "login": {
+    "title": "Sign in",
+    "username": "Username",
+    "password": "Password",
+    "submit": "Sign in",
+    "failed": "Wrong username or password"
+  },
+  "common": {
+    "save": "Save",
+    "cancel": "Cancel",
+    "loading": "Loading…",
+    "error": "Error: {{msg}}",
+    "none": "—"
+  }
 }

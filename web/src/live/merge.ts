@@ -17,7 +17,7 @@ export interface Point {
 export function toPoint(p: TelemetryPoint | Telemetry): Point {
   return {
     t: Date.parse(p.ts),
-    seq: 'seq' in p ? p.seq : undefined,
+    seq: p.seq ?? undefined,
     pressure_bar: p.pressure_bar, pressure2_bar: p.pressure2_bar, ec: p.ec, ph: p.ph,
     water_temp_c: p.water_temp_c, replayed: !!p.replayed,
   }
@@ -55,4 +55,19 @@ export function mergePoints(buf: Point[], incoming: Point[], now: number): Point
   let drop = 0
   while (drop < out.length && out[drop].t < cutoff) drop++
   return drop ? out.slice(drop) : out
+}
+
+/** [start, end] time ranges (ms) covered by consecutive replayed points, for shading. */
+export function replayedRanges(points: Point[]): [number, number][] {
+  const out: [number, number][] = []
+  let start: number | null = null
+  points.forEach((p, i) => {
+    if (p.replayed && start === null) start = p.t
+    const next = points[i + 1]
+    if (start !== null && (!next || !next.replayed)) {
+      out.push([start, next ? next.t : p.t]) // extend to the next live point so a 1-point gap is still visible
+      start = null
+    }
+  })
+  return out
 }

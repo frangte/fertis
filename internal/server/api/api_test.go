@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"ferti/internal/server/model"
 	"ferti/internal/server/provision"
 	"ferti/pkg/protocol"
 )
@@ -113,6 +114,26 @@ func TestApplyPatch(t *testing.T) {
 		c := base()
 		if _, err := applyPatch(&c, "n", patch(bad)); err == nil {
 			t.Errorf("accepted %s", bad)
+		}
+	}
+}
+
+func TestValidateRecipe(t *testing.T) {
+	f := func(v float64) *float64 { return &v }
+	ok := model.Recipe{Name: " Rau ", DosingPair: 3, PreS: 5, DoseS: 40, FlushS: 15, ECMin: f(0.4), ECMax: f(3.5)}
+	if err := validateRecipe(&ok); err != nil || ok.Name != "Rau" {
+		t.Fatal(err, ok.Name)
+	}
+	for _, bad := range []model.Recipe{
+		{Name: "", DosingPair: 1, DoseS: 1},
+		{Name: "x", DosingPair: 6, DoseS: 1},
+		{Name: "x", DosingPair: 1, DoseS: 0},
+		{Name: "x", DosingPair: 1, DoseS: 1, PreS: -1},
+		{Name: "x", DosingPair: 1, DoseS: 1, ECMin: f(3), ECMax: f(2)},
+		{Name: "x", DosingPair: 1, DoseS: 1, PHMax: f(15)},
+	} {
+		if validateRecipe(&bad) == nil {
+			t.Errorf("accepted %+v", bad)
 		}
 	}
 }

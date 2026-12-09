@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { api } from '../api/client'
 import { useLiveConnection } from '../live/ws'
 import { useLive } from '../live/store'
+import { AlarmNotifier } from './AlarmNotifier'
 
 const nav = [
   { to: '/', key: 'overview', icon: '▦' },
@@ -18,6 +19,7 @@ export function Layout() {
   const qc = useQueryClient()
   const navigate = useNavigate()
   const ws = useLive((s) => s.wsStatus)
+  const openCount = useLive((s) => Object.keys(s.openAlarms).length)
   useLiveConnection(qc)
 
   const logout = async () => {
@@ -36,7 +38,7 @@ export function Layout() {
             {nav.map((n) => (
               <NavLink key={n.to} to={n.to} end={n.to === '/'}
                 className={({ isActive }) => `rounded-lg px-3 py-1.5 text-sm ${isActive ? 'bg-emerald-50 font-semibold text-emerald-800' : 'text-slate-600 hover:bg-slate-100'}`}>
-                {t(`nav.${n.key}`)}
+                {t(`nav.${n.key}`)}{n.key === 'alarms' && openCount > 0 && <Count n={openCount} />}
               </NavLink>
             ))}
           </nav>
@@ -46,15 +48,20 @@ export function Layout() {
           <button className="btn-ghost py-1" onClick={logout}>{t('nav.logout')}</button>
         </div>
       </header>
+      <AlarmNotifier />
       <main className="mx-auto max-w-7xl p-4"><Outlet /></main>
       <nav className="fixed inset-x-0 bottom-0 z-10 grid grid-cols-5 border-t border-slate-200 bg-white md:hidden">
         {nav.map((n) => (
           <NavLink key={n.to} to={n.to} end={n.to === '/'}
             className={({ isActive }) => `flex flex-col items-center py-2 text-[11px] ${isActive ? 'text-emerald-700 font-semibold' : 'text-slate-500'}`}>
-            <span aria-hidden className="text-base leading-none">{n.icon}</span>{t(`nav.${n.key}`)}
+            <span aria-hidden className="relative text-base leading-none">{n.icon}{n.key === 'alarms' && openCount > 0 && <span className="absolute -right-3 -top-1"><Count n={openCount} /></span>}</span>{t(`nav.${n.key}`)}
           </NavLink>
         ))}
       </nav>
     </div>
   )
+}
+
+function Count({ n }: { n: number }) {
+  return <span className="ml-1 rounded-full bg-red-600 px-1.5 text-[10px] font-bold leading-4 text-white">{n}</span>
 }

@@ -109,6 +109,10 @@ func TestHubPeerRoutingAndTakeover(t *testing.T) {
 	if code, _ := post(t, addr, "/api/devices/sim-a/fault", `{bad`); code != 400 {
 		t.Fatal("bad json must 400", code)
 	}
+	var nf simapi.Result
+	if err := getJSON(addr, "/api/devices/sim-b/override", &nf); err != nil || nf.OK || nf.Reason != "not found" {
+		t.Fatalf("unmatched /api must reply with a Result: %+v %v", nf, err)
+	}
 	var snap simapi.Snapshot
 	if err := getJSON(addr, "/api/devices/sim-b/state", &snap); err != nil || snap.DeviceID != "sim-b" {
 		t.Fatal(snap, err)
@@ -148,5 +152,60 @@ func TestHubPeerRoutingAndTakeover(t *testing.T) {
 	t.Logf("takeover after %v", time.Since(start).Round(time.Millisecond))
 	if time.Since(start) > 5*time.Second {
 		t.Fatalf("takeover too slow: %v", time.Since(start))
+	}
+}
+
+// Three processes; kill the hub three times. Each time exactly one survivor
+// must become hub and the other must re-join it, within 5 s.
+func TestThreeProcessFailover(t *testing.T) {
+	addr := freeAddr(t)
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	type proc struct {
+		id     string
+		cancel context.CancelFunc
+		done   chan struct{}
+	}
+	start := func(id string) *proc {
+		ctx, cancel := context.WithCancel(context.Background())
+		p := &proc{id: id, cancel: cancel, done: make(chan struct{})}
+		go func() { Run(ctx, addr, &fakeDev{id: id}, nil, log); close(p.done) }()
+		return p
+	}
+	procs := map[string]*proc{}
+	defer func() {
+		for _, p := range procs {
+			p.cancel()
+		}
+	}()
+	for _, id := range []string{"sim-1", "sim-2", "sim-3"} {
+		procs[id] = start(id)
+		time.Sleep(100 * time.Millisecond) // sim-1 binds first
+	}
+	hubOf := func(l []simapi.DeviceSummary) (string, int) {
+		hub, n := "", 0
+		for _, d := range l {
+			if d.IsHub {
+				hub, n = d.ID, n+1
+			}
+		}
+		return hub, n
+	}
+	list := waitDevices(t, addr, 5*time.Second, func(l []simapi.DeviceSummary) bool { _, n := hubOf(l); return len(l) == 3 && n == 1 })
+	time.Sleep(time.Second)
+	for round := 1; round <= 3; round++ {
+		old, _ := hubOf(list)
+		procs[old].cancel()
+		<-procs[old].done
+		delete(procs, old)
+		t0 := time.Now()
+		list = waitDevices(t, addr, 5*time.Second, func(l []simapi.DeviceSummary) bool {
+			h, n := hubOf(l)
+			return len(l) == 2 && n == 1 && h != old
+		})
+		newHub, _ := hubOf(list)
+		t.Logf("round %d: killed %s → %s is hub, peer re-joined after %v", round, old, newHub, time.Since(t0).Round(time.Millisecond))
+		procs[old] = start(old) // restart the killed process: back to 3
+		list = waitDevices(t, addr, 5*time.Second, func(l []simapi.DeviceSummary) bool { h, n := hubOf(l); return len(l) == 3 && n == 1 && h == newHub })
+		time.Sleep(time.Second) // processes are long-lived in practice
 	}
 }

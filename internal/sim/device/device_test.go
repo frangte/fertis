@@ -222,3 +222,53 @@ func TestCompareState(t *testing.T) {
 		t.Fatal("pressure outside deadband must not match")
 	}
 }
+
+func TestScenarioEnvRoutesFaultsAndClearAll(t *testing.T) {
+	h := newHarness(t)
+	onLoop := func(f func()) {
+		done := make(chan struct{})
+		h.d.calls <- func() { f(); close(done) }
+		<-done
+	}
+	env := scenEnv{h.d}
+	onLoop(func() {
+		if err := env.SetFault(simapi.FaultNetDown, true, map[string]any{"seconds": 60.0}); err != nil {
+			t.Error(err)
+		}
+		if err := env.SetFault(simapi.FaultEStop, true, nil); err != nil {
+			t.Error(err)
+		}
+		if err := env.SetFault(simapi.FaultPowerLoss, true, map[string]any{"seconds": 60.0}); err != nil {
+			t.Error(err)
+		}
+		env.Narrate("bước 1")
+	})
+	if _, blocked, _ := h.link.get(); !blocked {
+		t.Fatal("net.down must reach the runtime")
+	}
+	eventually(t, "estop in plant", func() bool { return h.d.Snapshot().Plant.EStop })
+	onLoop(func() {
+		if env.FW().State != "" {
+			t.Error("FW() must be empty while powered off")
+		}
+		env.ClearAll()
+	})
+	eventually(t, "cleared", func() bool {
+		s := h.d.Snapshot()
+		_, b, _ := h.link.get()
+		return !s.Plant.EStop && len(s.Faults) == 0 && !b && s.Conn.MQTT != "power_off" && s.Greenhouses == 5
+	})
+	if h.n() != 2 || h.fw(1).deps.ResetCause != protocol.BootPowerOn {
+		t.Fatal("ClearAll must restore power with a fresh boot")
+	}
+	var narrated bool
+	for _, m := range h.d.History() {
+		var e simapi.LogEntry
+		if m.Type == "log" && json.Unmarshal(m.Data, &e) == nil && e.Source == "scenario" && e.Msg == "bước 1" {
+			narrated = true
+		}
+	}
+	if !narrated {
+		t.Fatal("Narrate must log with source scenario")
+	}
+}

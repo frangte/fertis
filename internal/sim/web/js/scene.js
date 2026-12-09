@@ -56,8 +56,8 @@ export function createScene(container, { onPick }) {
   const flows = []; // {mats, speed, color}
   const anchors = {}; // annotation id → {pos, off}
 
-  function add(mesh, pick, tip) {
-    scene.add(mesh);
+  function add(mesh, pick, tip, parent = scene) {
+    parent.add(mesh);
     if (pick) { mesh.userData.pick = pick; mesh.userData.tip = tip; pickables.push(mesh); }
     return mesh;
   }
@@ -69,16 +69,16 @@ export function createScene(container, { onPick }) {
     return mesh;
   }
   // A pipe along points, with an elbow at every joint and a flow overlay. Returns the flow handle.
-  function pipePath(points, r, m, color = WATER) {
+  function pipePath(points, r, m, color = WATER, parent = scene) {
     const f = { mats: [], speed: 0, color };
     for (let i = 0; i < points.length - 1; i++) {
-      scene.add(cylBetween(points[i], points[i + 1], r, m));
-      if (i > 0) { const e = new THREE.Mesh(new THREE.SphereGeometry(r * 1.15, 10, 8), m); e.position.copy(points[i]); scene.add(e); }
+      parent.add(cylBetween(points[i], points[i + 1], r, m));
+      if (i > 0) { const e = new THREE.Mesh(new THREE.SphereGeometry(r * 1.15, 10, 8), m); e.position.copy(points[i]); parent.add(e); }
       const len = points[i].distanceTo(points[i + 1]);
       const tx = dashTex.clone(); tx.needsUpdate = true; tx.repeat.set(1, len / 0.35);
       const fm = new THREE.MeshBasicMaterial({ map: tx, color, transparent: true, depthWrite: false, opacity: 0.9 });
       const ov = cylBetween(points[i], points[i + 1], r * 1.12, fm, true);
-      ov.visible = false; scene.add(ov); fm.userData.mesh = ov;
+      ov.visible = false; parent.add(ov); fm.userData.mesh = ov;
       f.mats.push(fm);
     }
     flows.push(f);
@@ -130,7 +130,7 @@ export function createScene(container, { onPick }) {
   const filterMat = mat('#c62828');
   add(cyl(0.34, 1.0, filterMat, -4.5, Y0 + 0.15, 0), { kind: 'annot', id: 'filter' });
   add(cyl(0.38, 0.12, M.dark, -4.5, Y0 + 0.7, 0));
-  anchors.filter = { pos: V(-4.5, Y0 + 0.75, 0), off: V(0, 0.8, 2.4) };
+  anchors.filter = { pos: V(-4.5, Y0 + 0.75, 0), off: V(0.3, 0.1, 3.0) };
 
   // venturis (converging + diverging cones)
   const venturiMats = [];
@@ -145,24 +145,28 @@ export function createScene(container, { onPick }) {
   const probeLed = lamp('#4caf50', 3, Y0 + 1.1, 0);
   anchors.ec = { pos: V(3, Y0 + 1.05, 0), off: V(-1.0, 0.9, 2.0) };
   anchors.ph = { pos: V(3, Y0 + 1.05, 0), off: V(0.2, 1.9, 0.8) };
-  anchors.water_temp = { pos: V(3, Y0 + 1.05, 0), off: V(1.5, 0.9, 2.0) };
+  anchors.water_temp = { pos: V(3, Y0 + 1.05, 0), off: V(0.6, -0.2, 2.6) };
 
   // ---------- outlets ----------
-  const headerFlows = [pipePath([V(9, Y0, 0), V(9, Y0, OUT_Z(1))], 0.12, M.pipe), pipePath([V(9, Y0, 0), V(9, Y0, OUT_Z(5))], 0.12, M.pipe)];
+  // One group per outlet so only the physical outlet count is drawn (snapshot.greenhouses).
+  const zoneGroups = [1, 2, 3, 4, 5].map(() => { const g = new THREE.Group(); scene.add(g); return g; });
+  // Header segments between outlets; the main pipe joins at outlet 3 (z=0), so 1–2 and 2–3 always exist.
+  const header = [[1, 2, scene], [2, 3, scene], [3, 4, zoneGroups[3]], [4, 5, zoneGroups[4]]]
+    .map(([a, b, parent]) => pipePath([V(9, Y0, OUT_Z(b === 4 || b === 5 ? a : b)), V(9, Y0, OUT_Z(b === 4 || b === 5 ? b : a))], 0.12, M.pipe, WATER, parent));
   const zones = [];
   for (let i = 1; i <= 5; i++) {
-    const z = OUT_Z(i);
-    const flow = pipePath([V(9, Y0, z), V(17, Y0, z)], 0.09, M.pipe);
-    const body = add(sphere(0.18, mat('#546e7a'), 11.5, Y0, z), { kind: 'annot', id: `zone.${i}` });
+    const z = OUT_Z(i), g = zoneGroups[i - 1];
+    const flow = pipePath([V(9, Y0, z), V(17, Y0, z)], 0.09, M.pipe, WATER, g);
+    const body = add(sphere(0.18, mat('#546e7a'), 11.5, Y0, z), { kind: 'annot', id: `zone.${i}` }, undefined, g);
     const actMat = new THREE.MeshStandardMaterial({ color: '#455a64', emissive: '#ffb300', emissiveIntensity: 0 });
-    add(box(0.28, 0.3, 0.28, actMat, 11.5, Y0 + 0.35, z), { kind: 'annot', id: `zone.${i}` });
-    const handle = box(0.5, 0.05, 0.06, M.red, 11.5, Y0 + 0.55, z); scene.add(handle);
+    add(box(0.28, 0.3, 0.28, actMat, 11.5, Y0 + 0.35, z), { kind: 'annot', id: `zone.${i}` }, undefined, g);
+    const handle = box(0.5, 0.05, 0.06, M.red, 11.5, Y0 + 0.55, z); g.add(handle);
     const ghMat = new THREE.MeshStandardMaterial({ color: '#ffffff', transparent: true, opacity: 0.45, side: THREE.DoubleSide });
     const gh = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 5, 14, 1, true, -Math.PI / 2, Math.PI), ghMat);
-    gh.rotation.z = Math.PI / 2; gh.position.set(19.5, 0, z); scene.add(gh);
-    for (let p = 0; p < 6; p++) scene.add(box(0.5, 0.25, 0.9, mat('#66bb6a'), 17.6 + p * 0.75, 0.13, z));
+    gh.rotation.z = Math.PI / 2; gh.position.set(19.5, 0, z); g.add(gh);
+    for (let p = 0; p < 6; p++) g.add(box(0.5, 0.25, 0.9, mat('#66bb6a'), 17.6 + p * 0.75, 0.13, z));
     const lblEl = document.createElement('div'); lblEl.className = 'gh-label';
-    const lbl = new CSS2DObject(lblEl); lbl.position.set(19.5, 1.4, z); scene.add(lbl);
+    const lbl = new CSS2DObject(lblEl); lbl.position.set(19.5, 1.4, z); g.add(lbl);
     zones.push({ body, actMat, handle, flow, ghMat, lblEl, name: '' });
     anchors[`zone.${i}`] = { pos: V(11.5, Y0 + 0.5, z), off: V(-0.6, 1.3, 0.7) };
   }
@@ -175,7 +179,7 @@ export function createScene(container, { onPick }) {
     const liqMat = mat('#888', { transparent: true, opacity: 0.85 });
     const liquid = cyl(0.34, 1.5, liqMat, x, 0.05, -10); liquid.geometry.translate(0, 0.75, 0); scene.add(liquid);
     tanks.push({ liquid, liqMat });
-    anchors[`tank.${i}`] = { pos: V(x, 1.65, -10), off: V(0, i % 2 ? 0.4 : 2.0, -0.6) };
+    anchors[`tank.${i}`] = { pos: V(x, 1.65, -10), off: V(0, 3.4 + ((i - 1) % 4) * 1.4, -0.6) }; // 4 staggered rows so neighbours don't collide
 
     const flow = pipePath([V(x, 0.25, -9.6), V(x, 0.25, -7.3), V(x, 1.75, -7.3), V(x, 1.75, -5.0), V(x, hm, -5.0), V(x, hm, -4.2)], 0.035, M.chem, '#888');
     add(cylBetween(V(x - 0.12, 0.25, -9.0), V(x + 0.12, 0.25, -9.0), 0.06, M.blue)); // hand valve
@@ -184,7 +188,7 @@ export function createScene(container, { onPick }) {
     add(cyl(0.085, 1.1, M.glass, x, 1.0, -7.3), { kind: 'annot', id: `flowmeter.${i}` }); // flowmeter tube
     const flt = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.12, 10), M.red); flt.rotation.x = Math.PI; flt.position.set(x, 0.5, -7.3); scene.add(flt);
     lines.push({ flow, float: flt });
-    anchors[`flowmeter.${i}`] = { pos: V(x, 1.55, -7.3), off: V(0, i % 2 ? 0.35 : 1.6, 0) };
+    anchors[`flowmeter.${i}`] = { pos: V(x, 1.55, -7.3), off: V(0, 0.3 + ((i - 1) % 4) * 1.4, 0) };
     const coilMat = new THREE.MeshStandardMaterial({ color: '#263238', emissive: '#ffd600', emissiveIntensity: 0 });
     add(box(0.13, 0.13, 0.18, M.metal, x, 1.75, -6.0));
     add(cyl(0.07, 0.18, coilMat, x, 1.9, -6.0), { kind: 'annot', id: `pair.${Math.ceil(i / 2)}` });
@@ -201,10 +205,10 @@ export function createScene(container, { onPick }) {
   // ---------- cabinet ----------
   const CX = -12.6, CZ = 4, FZ = CZ + 0.36;
   scene.add(box(3.2, 3.0, 0.7, M.cabinet, CX, 1.7, CZ));
-  scene.add(box(3.0, 2.8, 0.02, M.white, CX, 1.7, FZ - 0.02));
-  scene.add(box(1.0, 0.6, 0.04, M.pcb, CX - 0.9, 2.65, FZ));
-  scene.add(box(0.8, 0.45, 0.04, M.pcbE8, CX + 0.1, 2.7, FZ));
-  const ledRow = (n, x0, y, color) => Array.from({ length: n }, (_, i) => lamp(color, x0 + i * 0.11, y, FZ + 0.04));
+  scene.add(box(3.0, 2.8, 0.02, M.white, CX, 1.7, FZ + 0.005)); // in front of the cabinet face (no z-fighting)
+  scene.add(box(1.0, 0.6, 0.04, M.pcb, CX - 0.9, 2.65, FZ + 0.03));
+  scene.add(box(0.8, 0.45, 0.04, M.pcbE8, CX + 0.1, 2.7, FZ + 0.03));
+  const ledRow = (n, x0, y, color) => Array.from({ length: n }, (_, i) => lamp(color, x0 + i * 0.11, y, FZ + 0.06));
   const b8Leds = ledRow(8, CX - 1.28, 2.78, '#ff5252'), diLeds = ledRow(8, CX - 1.28, 2.52, '#69f0ae'), e8Leds = ledRow(8, CX - 0.27, 2.7, '#ff5252');
   const contactorMat = mat('#eceff1');
   add(box(0.4, 0.5, 0.3, contactorMat, CX + 0.95, 2.65, FZ + 0.1), { kind: 'annot', id: 'contactor' });
@@ -221,7 +225,7 @@ export function createScene(container, { onPick }) {
   add(cyl(0.08, 0.08, M.blue, CX + 0.75, 1.9, FZ + 0.05), { kind: 'reset' }, t('resetBtn')).rotation.x = Math.PI / 2;
   const handSwitches = {};
   const hs = (name, x, y, tip) => {
-    scene.add(box(0.14, 0.18, 0.04, M.dark, x, y, FZ + 0.02));
+    scene.add(box(0.14, 0.18, 0.04, M.dark, x, y, FZ + 0.035));
     const lever = new THREE.Group(); lever.position.set(x, y, FZ + 0.04);
     const lv = box(0.04, 0.16, 0.04, M.metal, 0, 0.06, 0); lever.add(lv); scene.add(lever);
     lv.userData = { pick: { kind: 'switch', name }, tip }; pickables.push(lv);
@@ -247,7 +251,7 @@ export function createScene(container, { onPick }) {
     const r = renderer.domElement.getBoundingClientRect();
     ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
-    return ray.intersectObjects(pickables, false)[0]?.object;
+    return ray.intersectObjects(pickables, false).find((h) => shown(h.object))?.object;
   }
   let downAt = null;
   renderer.domElement.addEventListener('pointerdown', (e) => { downAt = [e.clientX, e.clientY]; });
@@ -296,9 +300,10 @@ export function createScene(container, { onPick }) {
       if (name !== zz.name) { zz.name = name; zz.lblEl.textContent = name; }
       zz.lblEl.classList.toggle('disabled', !!s.fw.config && (!g || !g.enabled));
     });
-    const zq = pl.zones.map((z) => z.open && flowing);
-    setFlow(headerFlows[0], zq.slice(0, 2).some(Boolean) || zq[2] ? pl.main_flow_lpm / 40 : 0);
-    setFlow(headerFlows[1], zq.slice(3).some(Boolean) ? pl.main_flow_lpm / 40 : 0);
+    const zq = pl.zones.map((z) => z.open && flowing), q = pl.main_flow_lpm / 40;
+    [zq[0], zq[0] || zq[1], zq[3] || zq[4], zq[4]].forEach((on, k) => setFlow(header[k], on ? q : 0));
+    const n = zoneCount(s);
+    zoneGroups.forEach((g, i) => { g.visible = i < n; });
 
     const chemFlow = [0, 0], chemColor = ['#888', '#888'];
     pl.tanks.forEach((tk, i) => {
@@ -357,6 +362,10 @@ export function createScene(container, { onPick }) {
 
   return { update, attachLabel, anchors };
 }
+
+// Physical outlets: snapshot.greenhouses, else the configured count, else 5.
+export function zoneCount(s) { return Math.min(5, s.greenhouses || s.fw?.config?.greenhouses?.length || 5); }
+function shown(o) { for (; o; o = o.parent) if (!o.visible) return false; return true; }
 
 // 0 bar at -135°, 10 bar at +135° (clockwise from top).
 function gaugeAngle(bar) { return ((-135 + (bar / 10) * 270) * Math.PI) / 180; }

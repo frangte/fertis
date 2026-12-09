@@ -75,3 +75,14 @@ func LatencyMS(received time.Time, deviceTS time.Time) *int64 {
 	v := received.Sub(deviceTS).Milliseconds()
 	return &v
 }
+
+// All returns a snapshot of every device's state.
+func (s *Store) All() []State {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make([]State, 0, len(s.m))
+	for _, st := range s.m {
+		out = append(out, *st)
+	}
+	return out
+}

@@ -1,6 +1,5 @@
 // Package scheduler generates jobs and keeps device schedules in sync.
-// Wave 1 holds only the config/schedule senders; job generation, pump limits
-// and missed-job detection come in Wave 2 and reuse SendSchedule.
+// It also tracks job state from device events and flags missed jobs.
 package scheduler
 
 import (
@@ -37,7 +36,7 @@ func (s *Syncer) SendConfig(ctx context.Context, deviceID string, wait time.Dura
 }
 
 // SendSchedule sends the next 48 h of planned/synced schedule jobs
-// (sync_schedule, full replacement) and marks them synced on a positive ack.
+// (sync_schedule, full replacement).
 func (s *Syncer) SendSchedule(ctx context.Context, deviceID string, wait time.Duration) (model.CommandResult, error) {
 	c, err := s.Q.GetClusterByDevice(ctx, deviceID)
 	if err != nil {
@@ -48,20 +47,13 @@ func (s *Syncer) SendSchedule(ctx context.Context, deviceID string, wait time.Du
 		return model.CommandResult{}, err
 	}
 	jobs := make([]protocol.ScheduleJob, 0, len(rows))
-	ids := make([]string, 0, len(rows))
 	for _, r := range rows {
 		jobs = append(jobs, protocol.ScheduleJob{
 			JobID: r.ID, StartAt: protocol.TP(r.StartAt), Greenhouse: int(r.GreenhouseNo), DosingPair: int(r.DosingPair),
 			PreS: int(r.PreS), DoseS: int(r.DoseS), FlushS: int(r.FlushS),
 			ECMin: r.EcMin, ECMax: r.EcMax, PHMin: r.PhMin, PHMax: r.PhMax, StopOnEC: r.StopOnEc,
 		})
-		ids = append(ids, r.ID)
 	}
-	res, err := s.Bus.Send(ctx, deviceID, protocol.Cmd{Type: protocol.CmdSyncSchedule, ScheduleVersion: c.ScheduleVersion, Jobs: jobs}, wait)
-	if err == nil && res.Ack != nil && res.Ack.OK && len(ids) > 0 {
-		if err := s.Q.MarkJobsSynced(ctx, ids); err != nil {
-			s.Log.Error("mark jobs synced", "cluster", c.ID, "err", err)
-		}
-	}
-	return res, err
+	// Jobs become `synced` in Scheduler.OnAck, which also catches acks that arrive after wait.
+	return s.Bus.Send(ctx, deviceID, protocol.Cmd{Type: protocol.CmdSyncSchedule, ScheduleVersion: c.ScheduleVersion, Jobs: jobs}, wait)
 }

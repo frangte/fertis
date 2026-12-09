@@ -22,16 +22,19 @@ import (
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
 
+	"ferti/internal/server/alert"
 	"ferti/internal/server/api"
 	"ferti/internal/server/command"
 	"ferti/internal/server/emqxhook"
 	"ferti/internal/server/ingest"
 	"ferti/internal/server/live"
+	"ferti/internal/server/model"
 	"ferti/internal/server/provision"
 	"ferti/internal/server/scheduler"
 	"ferti/internal/server/store"
 	"ferti/internal/server/ws"
 	"ferti/migrations"
+	"ferti/pkg/protocol"
 )
 
 func main() {
@@ -95,6 +98,15 @@ func run(log *slog.Logger, migrate bool) error {
 	writer := ingest.NewWriter(q, log)
 	ing := ingest.New(q, lv, hub, bus, syncer, writer, log)
 	bus.Pub = ing
+	alerts := &alert.Service{Q: q, Live: lv, Log: log, Now: time.Now,
+		Notifiers: []alert.Notifier{alert.UINotifier{Hub: hub, Live: lv}}} // phase 2: append Telegram/Zalo/SMS notifiers
+	sched := scheduler.New(q, pool, lv, hub, syncer, alerts, log)
+	bus.OnNoAck = alerts.OnNoAck
+	bus.OnAck = func(ctx context.Context, c model.Command, a protocol.Ack) {
+		sched.OnAck(ctx, c, a)
+		alerts.OnAck(ctx, c, a)
+	}
+	ing.EventHooks = []ingest.EventHook{sched.HandleEvent, alerts.HandleEvent}
 
 	secret := []byte(os.Getenv("SESSION_SECRET"))
 	if len(secret) == 0 {
@@ -103,7 +115,7 @@ func run(log *slog.Logger, migrate bool) error {
 	}
 	srv := &api.Server{
 		Auth: api.Auth{User: os.Getenv("ADMIN_USER"), Pass: os.Getenv("ADMIN_PASS"), Token: os.Getenv("ADMIN_TOKEN"), SessionSecret: secret},
-		Pool: pool, Q: q, Live: lv, Hub: hub, Bus: bus, Syncer: syncer, Log: log,
+		Pool: pool, Q: q, Live: lv, Hub: hub, Bus: bus, Syncer: syncer, Sched: sched, Alerts: alerts, Log: log,
 		Prov: &provision.Service{Pool: pool, Q: q, Live: lv, Hub: hub, Syncer: syncer,
 			ClaimKey: os.Getenv("FERTI_CLAIM_KEY"), MQTTPublicURL: env("MQTT_PUBLIC_URL", os.Getenv("MQTT_URL")), Log: log},
 		Hook: &emqxhook.Hook{Secret: os.Getenv("EMQX_HOOK_SECRET"), SuperUser: os.Getenv("MQTT_SUPERUSER"),
@@ -133,6 +145,8 @@ func run(log *slog.Logger, migrate bool) error {
 	wctx, wcancel := context.WithCancel(context.Background())
 	wg.Add(1)
 	go func() { defer wg.Done(); writer.Run(wctx) }()
+	go sched.Run(ctx)
+	go alerts.Run(ctx)
 	ingDone := make(chan struct{})
 	go func() {
 		defer close(ingDone)

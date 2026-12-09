@@ -36,8 +36,13 @@ function connect() {
     let m: WsMsg
     try { m = JSON.parse(ev.data) } catch { return }
     ingest(m)
-    if (m.type === 'alarm' || m.type === 'job_update') qc?.invalidateQueries({ queryKey: ['overview'] })
-    if (m.type === 'cmd_ack') qc?.invalidateQueries({ queryKey: ['commands'] })
+    // History views refetch on the (rare) state-changing messages; telemetry never triggers a refetch.
+    const stale: Record<string, string[][]> = {
+      alarm: [['overview'], ['alarms']],
+      job_update: [['overview'], ['jobs'], ['job'], ['preview']],
+      cmd_ack: [['commands']],
+    }
+    for (const queryKey of stale[m.type] ?? []) qc?.invalidateQueries({ queryKey })
   }
   sock.onclose = () => {
     if (ws !== sock) return // a replaced socket (e.g. StrictMode remount) must not reconnect

@@ -45,10 +45,18 @@ func Run(ctx context.Context, addr string, dev Device, ui fs.FS, log *slog.Logge
 			backoff = time.Second
 			continue
 		}
-		if err := runPeer(ctx, addr, dev, log); err != nil && ctx.Err() == nil {
+		since := time.Now()
+		joined, err := runPeer(ctx, addr, dev, log)
+		if err != nil && ctx.Err() == nil {
 			log.Debug("hub: peer link ended", "err", err)
 		}
 		dev.SetSink(nil)
+		if joined {
+			backoff = time.Second
+			if time.Since(since) > 500*time.Millisecond {
+				continue // the hub just died: try to bind right away (a link that dies at once, e.g. a rejected id, backs off)
+			}
+		}
 		// backoff 1–5 s with jitter, then try to bind first (take over a dead hub)
 		wait := backoff + time.Duration(rand.Int64N(int64(backoff/2)))
 		select {
@@ -74,6 +82,7 @@ func serveHub(ctx context.Context, ln net.Listener, dev Device, ui fs.FS, log *s
 			log.Warn("hub: server stopped", "err", err)
 		}
 	}
+	ln.Close()   // stop accepting first, so a peer that reconnects at once cannot join this dying hub
 	h.closeAll() // hijacked websockets are not closed by Shutdown
 	sctx, scancel := context.WithTimeout(context.Background(), time.Second)
 	defer scancel()

@@ -1,6 +1,7 @@
 // Sidebar + job bar + side panels + MQTT log. Static markup is built once;
 // refresh(state) only updates text/classes (called ~5×/s for the selected device).
 import { t } from './i18n.js';
+import { zoneCount } from './scene.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -33,6 +34,13 @@ export function createPanels(ctx) {
     <div id="jb-job" class="muted"></div>`;
   $('#jb-reset').onclick = () => ctx.post('reset', {});
   $('#dense').onchange = (e) => ctx.setDense(!e.target.checked);
+
+  // ---------- HUD over the 3D view: big state + step progress, scenario banner ----------
+  const vp = $('#viewport');
+  const hud = document.createElement('div'); hud.id = 'hud';
+  hud.innerHTML = '<div class="hud-state"></div><div class="hud-sub"></div><div class="hud-bar"><i></i></div>';
+  const banner = document.createElement('div'); banner.id = 'scbanner'; banner.hidden = true;
+  vp.append(hud, banner);
 
   // ---------- connection ----------
   const conn = $('#conn');
@@ -118,6 +126,26 @@ export function createPanels(ctx) {
       setText('#jb-job', `${t('job')} ${j.job_id} · ${ghName} · ${t('pair')} ${j.dosing_pair} · ${t('step')} ${t('state.' + j.step)}: ${el}${target ? '/' + target : ''} s`);
     } else setText('#jb-job', t('noJob') + (fw.warnings?.length ? ` · ${t('warnings')}: ${fw.warnings.join(', ')}` : ''));
 
+    // HUD
+    const hs = hud.querySelector('.hud-state'), sub = hud.querySelector('.hud-sub'), bar = hud.querySelector('.hud-bar i');
+    const off = s.conn.mqtt === 'power_off';
+    setText(hs, off ? t('mqtt.power_off').toUpperCase() : fw.state === 'FAULT' ? `${t('state.FAULT')}: ${fw.fault?.code || ''}` : t('state.' + (fw.state || '')).toUpperCase());
+    hs.className = `hud-state st-${off ? 'FAULT' : fw.state}`;
+    let subTxt = `${t('mode.' + (fw.mode || ''))}${fw.warnings?.length ? ' · ⚠ ' + fw.warnings.join(', ') : ''}`, frac = 0;
+    if (j) {
+      const th = fw.config?.thresholds || {};
+      const target = { PRE_WATER: j.pre_s, DOSING: j.dose_s, FLUSH: j.flush_s, OPEN_ZONE: th.t_valve_s ?? 3, PUMP_START: th.t_rise_s ?? 10, PUMP_STOP: th.t_stop_s ?? 10 }[j.step];
+      const el = Math.max(0, (Date.parse(s.ts) - Date.parse(j.step_started_at)) / 1000);
+      const ghName = fw.config?.greenhouses?.find((g) => g.no === j.greenhouse)?.name || t('greenhouseN', { n: j.greenhouse });
+      subTxt = `${ghName} · ${t('pair')} ${j.dosing_pair} · ${el.toFixed(0)}${target ? ' / ' + target : ''} s`;
+      frac = target ? Math.min(1, el / target) : 0;
+    }
+    setText(sub, subTxt);
+    bar.style.width = `${(frac * 100).toFixed(1)}%`;
+    const sc = s.scenario;
+    banner.hidden = !sc;
+    if (sc) setText(banner, `▶ ${t('sc.' + sc.name)} · ${t('step')} ${sc.step}/${sc.steps}${sc.done ? ' ✓' : ''} — ${sc.narration || ''}`);
+
     // connection
     const c = s.conn;
     setText('#c-mqtt', t('mqtt.' + c.mqtt)); $('#c-mqtt').className = `mqtt-${c.mqtt}`;
@@ -130,7 +158,7 @@ export function createPanels(ctx) {
 
     // compare
     const cp = s.compare;
-    const ck = cp ? JSON.stringify([cp.ok, cp.lag_ms, cp.fields, cp.error]) : '';
+    const ck = cp ? JSON.stringify([cp.ok, cp.lag_ms, cp.fields, cp.error, cp.checked_at]) : '';
     if (cmp.dataset.k !== ck) {
       cmp.dataset.k = ck;
       cmp.innerHTML = !cp ? `<div class="muted">${t('compareNone')}</div>` : `
@@ -160,7 +188,8 @@ export function createPanels(ctx) {
     }
 
     // run-now greenhouse options
-    const ghs = fw.config?.greenhouses?.length ? fw.config.greenhouses : [1, 2, 3, 4, 5].map((no) => ({ no, name: t('greenhouseN', { n: no }), enabled: true }));
+    const nz = zoneCount(s);
+    const ghs = Array.from({ length: nz }, (_, i) => fw.config?.greenhouses?.find((g) => g.no === i + 1) || { no: i + 1, name: t('greenhouseN', { n: i + 1 }), enabled: !fw.config });
     const gk = JSON.stringify(ghs);
     if (gk !== ghKey) { ghKey = gk; $('#rn-gh').innerHTML = ghs.map((g) => `<option value="${g.no}" ${g.enabled ? '' : 'disabled'}>${g.no}. ${esc(g.name)}</option>`).join(''); }
 

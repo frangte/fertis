@@ -1,20 +1,28 @@
 // Annotations: one label per measurement/actuator (value + unit + status
 // color) with a leader line; click opens a popover for override + faults.
 import { t } from './i18n.js';
+import { zoneCount } from './scene.js';
 
 const fmt = (v, d = 2) => (v == null || Number.isNaN(Number(v)) ? '—' : Number(v).toFixed(d));
 const maToBar = (ma) => (ma < 3.6 || ma > 21 ? null : (ma - 4) / 1.6);
 const offset = (s, name) => Number(s.faults?.[name]?.params?.value || 0);
+// Controller-measured value from fw.readings (null = sensor faulted). undefined = readings not
+// filled by this firmware build yet (all null), so the caller derives the value itself.
+function measured(s, key) {
+  const r = s.fw?.readings;
+  return r && Object.values(r).some((v) => v != null) ? r[key] : undefined;
+}
 
 function definitions() {
   const d = [];
   const sensor = (id, ai) => d.push({
-    id, title: t(`pt.${id}`),
+    id, title: t(`pt.${id}`), prio: 5,
     override: { point: id, min: 0, max: 10, step: 0.05, unit: 'bar' },
     faults: [{ name: `${id}.open_wire`, label: t('f.open_wire') }, { name: `${id}.short`, label: t('f.short') },
       { name: `${id}.offset`, label: t('f.offset'), param: 'value', def: 0.5, unit: 'bar' }],
     render(s) {
-      const ma = s.io.ai_ma[ai], bar = maToBar(ma), trip = s.fw.config?.thresholds?.p_trip_bar ?? 4;
+      const ma = s.io.ai_ma[ai], m = measured(s, id === 'pressure' ? 'pressure_bar' : 'pressure2_bar');
+      const bar = m !== undefined ? m : maToBar(ma), trip = s.fw.config?.thresholds?.p_trip_bar ?? 4;
       if (bar == null) return { v: `${t('state.FAULT')} · ${fmt(ma, 1)} mA`, c: 'bad' };
       return { v: `${fmt(bar)} bar · ${fmt(ma, 1)} mA`, c: bar > trip ? 'bad' : bar >= 0.3 ? 'ok' : 'off' };
     },
@@ -22,12 +30,13 @@ function definitions() {
   sensor('pressure', 2);
   sensor('pressure2', 3);
   const probe = (id, unit, dec, max, step, range) => d.push({
-    id, title: t(`pt.${id}`),
+    id, title: t(`pt.${id}`), prio: 5,
     override: { point: id, min: 0, max, step, unit },
     faults: id === 'water_temp' ? [] : [{ name: `${id}.offset`, label: t('f.offset'), param: 'value', def: id === 'ec' ? 0.5 : 0.5, unit }],
     render(s) {
-      if (!s.io.rs485.probe) return { v: t('rs485Probe'), c: 'bad' };
-      const v = (s.overrides?.[id] ?? s.plant[id === 'water_temp' ? 'water_temp_c' : id]) + offset(s, `${id}.offset`);
+      const m = measured(s, id === 'water_temp' ? 'water_temp_c' : id);
+      if (m === null || (m === undefined && !s.io.rs485.probe)) return { v: t('rs485Probe'), c: 'bad' };
+      const v = m ?? (s.overrides?.[id] ?? s.plant[id === 'water_temp' ? 'water_temp_c' : id]) + offset(s, `${id}.offset`);
       const [lo, hi] = range(s);
       return { v: `${fmt(v, dec)} ${unit}`, c: lo != null && (v < lo || v > hi) ? 'warn' : 'ok' };
     },
@@ -37,7 +46,7 @@ function definitions() {
   probe('water_temp', '°C', 1, 50, 0.1, () => [null]);
   for (let i = 1; i <= 10; i++) {
     d.push({
-      id: `flowmeter.${i}`, group: 'dense', title: t('pt.flowmeter', { n: i }), short: `Q${i}`,
+      id: `flowmeter.${i}`, group: 'dense', prio: 1, title: t('pt.flowmeter', { n: i }), short: `Q${i}`,
       override: { point: `flowmeter.${i}`, min: 0, max: 11, step: 0.1, unit: 'L/ph', label: 'setpoint' },
       faults: [],
       render(s) {
@@ -46,7 +55,7 @@ function definitions() {
       },
     });
     d.push({
-      id: `tank.${i}`, group: 'dense', title: t('pt.tank', { n: i }), short: `B${i}`,
+      id: `tank.${i}`, group: 'dense', prio: 1, title: t('pt.tank', { n: i }), short: `B${i}`,
       override: { point: `tank.${i}`, min: 0, max: 100, step: 1, unit: 'L' },
       faults: [{ name: `tank.${i}.empty`, label: t('f.empty') }],
       render(s) {
@@ -56,7 +65,7 @@ function definitions() {
     });
   }
   const valve = (kind, n, get) => d.push({
-    id: `${kind}.${n}`, title: t(`pt.${kind}`, { n }), short: kind === 'pair' ? `C${n}` : undefined,
+    id: `${kind}.${n}`, prio: 3, title: t(`pt.${kind}`, { n }), short: kind === 'pair' ? `C${n}` : undefined,
     faults: [{ name: `${kind}.${n}.stuck_closed`, label: t('f.stuck_closed') }, { name: `${kind}.${n}.stuck_open`, label: t('f.stuck_open') }],
     render(s) {
       const v = get(s);
@@ -67,7 +76,7 @@ function definitions() {
   for (let n = 1; n <= 5; n++) valve('zone', n, (s) => s.plant.zones[n - 1]);
   for (let n = 1; n <= 5; n++) valve('pair', n, (s) => s.plant.pairs[n - 1]);
   d.push({
-    id: 'pump', title: t('pt.pump'),
+    id: 'pump', prio: 4, title: t('pt.pump'),
     faults: [{ name: 'pump.weak', label: t('f.weak') }, { name: 'pump.thermal_trip', label: t('f.thermal_trip') }],
     render(s) {
       const p = s.plant.pump;
@@ -76,19 +85,20 @@ function definitions() {
     },
   });
   d.push({
-    id: 'contactor', title: t('pt.contactor'),
+    id: 'contactor', prio: 4, title: t('pt.contactor'),
     faults: [{ name: 'pump.contactor_stuck_closed', label: t('f.contactor_stuck_closed') }, { name: 'pump.contactor_stuck_open', label: t('f.contactor_stuck_open') }],
     render(s) {
       const p = s.plant.pump, b = (x) => (x ? 1 : 0);
-      return { v: `${t('coil')} ${b(p.coil)} · ${t('contacts')} ${b(p.contactor)} · ${t('aux')} ${b(p.aux)}`, c: p.coil !== p.contactor ? 'bad' : p.contactor ? 'ok' : 'off' };
+      const odd = p.coil !== p.contactor || p.contactor !== p.aux; // contacts or aux disagree with the coil
+      return { v: `${p.contactor ? t('closed') : t('open')} · ${t('aux')} ${b(p.aux)}${odd ? ` · ${t('coil')} ${b(p.coil)}` : ''}`, c: odd ? 'bad' : p.contactor ? 'ok' : 'off' };
     },
   });
   d.push({
-    id: 'pswitch', title: t('pt.pswitch'), faults: [],
+    id: 'pswitch', prio: 4, title: t('pt.pswitch'), faults: [],
     render: (s) => ({ v: s.plant.pressure_switch_open ? t('tripped') : t('normal'), c: s.plant.pressure_switch_open ? 'bad' : 'ok' }),
   });
   d.push({
-    id: 'filter', title: t('pt.filter'),
+    id: 'filter', prio: 4, title: t('pt.filter'),
     faults: [{ name: 'filter.clog', label: t('f.clog'), param: 'pct', def: 50, unit: '%' }],
     render: (s) => ({ v: `${fmt(s.plant.filter_clog * 100, 0)} %`, c: s.plant.filter_clog > 0.5 ? 'warn' : 'ok' }),
   });
@@ -106,7 +116,7 @@ export function createAnnotations(scene, container, ctx) {
     el.title = def.title;
     el.addEventListener('click', (e) => { e.stopPropagation(); open(def.id, e); });
     const handle = scene.attachLabel(def.id, el);
-    byId[def.id] = { def, el, handle, last: '' };
+    byId[def.id] = { def, el, handle, last: '', shown: true, rank: def.prio };
   }
 
   // ---------- popover ----------
@@ -182,20 +192,45 @@ export function createAnnotations(scene, container, ctx) {
 
   function update(s) {
     snap = s;
+    const n = zoneCount(s);
+    for (let i = 1; i <= 5; i++) setShown(byId[`zone.${i}`], i <= n);
     for (const id in byId) {
       const a = byId[id], r = a.def.render(s);
+      // Faulty/overridden/open labels win collisions; active ones beat idle ones.
+      a.rank = a.def.prio + (r.c === 'bad' || id === openId ? 10 : 0) + (r.c === 'ok' && a.def.prio < 4 ? 0.5 : 0);
       const ovr = a.def.override && s.overrides?.[a.def.override.point] !== undefined;
       const hasFault = a.def.faults.some((f) => s.faults?.[f.name]);
+      if (ovr || hasFault) a.rank += 10;
       const key = `${r.v}|${r.c}|${ovr}|${hasFault}|${r.swatch}`;
       if (key === a.last) continue;
       a.last = key;
-      a.el.className = `annot ${r.c}${ovr ? ' ovr' : ''}${hasFault ? ' flt' : ''}`;
+      const changed = a.lastC !== undefined && a.lastC !== r.c; // status flip (e.g. valve opened) → brief pulse
+      a.lastC = r.c;
+      a.el.className = `annot ${r.c}${ovr ? ' ovr' : ''}${hasFault ? ' flt' : ''}${changed ? ' chg' : ''}`;
+      if (changed) { clearTimeout(a.chgT); a.chgT = setTimeout(() => a.el.classList.remove('chg'), 1500); }
       a.el.querySelector('.v').textContent = r.v;
       const sw = a.el.querySelector('.sw'); sw.style.background = r.swatch || ''; sw.style.display = r.swatch ? '' : 'none';
     }
     refreshPopover();
   }
 
-  function setDense(visible) { for (const id in byId) if (byId[id].def.group === 'dense') byId[id].handle.setVisible(visible); }
+  let dense = true;
+  function setShown(a, v) { a.shown = v && (dense || a.def.group !== 'dense'); a.handle.setVisible(a.shown); }
+  function setDense(visible) { dense = visible; for (const id in byId) if (byId[id].def.group === 'dense') setShown(byId[id], true); }
+
+  // Screen-space declutter: place labels by rank, hide any that would overlap one already placed.
+  function declutter() {
+    const placed = [];
+    const list = Object.values(byId).filter((a) => a.shown).sort((x, y) => y.rank - x.rank);
+    for (const a of list) {
+      const r = a.el.getBoundingClientRect();
+      if (!r.width) continue; // behind the camera / off-frustum
+      const hit = placed.some((q) => r.left < q.right - 2 && r.right > q.left + 2 && r.top < q.bottom - 1 && r.bottom > q.top + 1);
+      a.el.style.visibility = hit ? 'hidden' : '';
+      a.handle.line.visible = !hit;
+      if (!hit) placed.push(r);
+    }
+  }
+  setInterval(declutter, 200);
   return { update, open, close, setDense };
 }

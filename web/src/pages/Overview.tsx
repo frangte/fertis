@@ -9,33 +9,20 @@ import { useSubscription } from '../live/ws'
 import { activeZone, useClusterSeries, useSeedLive } from '../live/hooks'
 import { Sparkline } from '../components/Sparkline'
 import { Dialog } from '../components/Dialog'
+import { FarmSelect, useFarm } from '../components/FarmSelect'
 import { ms, num } from '../format'
 
 export function Overview() {
   const { t } = useTranslation()
-  const farmId = useLive((s) => s.farmId)
-  const setFarmId = useLive((s) => s.setFarmId)
-  const farms = useQuery({ queryKey: ['farms'], queryFn: api.farms })
+  const { farms, list, farm, setFarmId } = useFarm()
   const [farmDialog, setFarmDialog] = useState<'create' | 'edit' | null>(null)
-
-  const list = farms.data?.items ?? []
-  const farm = list.find((f) => f.id === farmId)
-  // Keep the selection valid: fall back to the first farm.
-  useEffect(() => {
-    if (farms.data && !farm) setFarmId(list[0]?.id ?? null)
-  }, [farms.data, farm, list, setFarmId])
 
   useSubscription(farm ? { farm_id: farm.id } : null)
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end gap-2">
-        <div className="min-w-48 flex-1 sm:flex-none">
-          <label className="label" htmlFor="farm">{t('farm.select')}</label>
-          <select id="farm" className="input" value={farm?.id ?? ''} onChange={(e) => setFarmId(Number(e.target.value))}>
-            {list.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
-          </select>
-        </div>
+        <FarmSelect />
         {farm && <button className="btn-ghost" onClick={() => setFarmDialog('edit')}>{t('farm.edit')}</button>}
         <button className="btn-primary" onClick={() => setFarmDialog('create')}>{t('farm.create')}</button>
       </div>
@@ -226,6 +213,8 @@ function FarmDialog({ mode, farm, onClose, onSaved }: { mode: 'create' | 'edit' 
       return farm ? api.updateFarm(farm.id, body) : api.createFarm(body)
     },
     onSuccess: (f) => {
+      // Put the farm in the cache before selecting it, or the stale list would reset the selection.
+      qc.setQueryData<{ items: Farm[] }>(['farms'], (old) => ({ items: [...(old?.items ?? []).filter((x) => x.id !== f.id), f] }))
       qc.invalidateQueries({ queryKey: ['farms'] })
       qc.invalidateQueries({ queryKey: ['overview', f.id] })
       onSaved(f)

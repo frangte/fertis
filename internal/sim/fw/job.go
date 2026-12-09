@@ -441,7 +441,7 @@ func (c *Controller) resetFault() string {
 	case *c.in.p > c.th.PTripBar:
 		return protocol.ReasonPressureNotIdle
 	case c.relief:
-		return protocol.ReasonInterlock // still relieving pressure
+		return reasonReliefInProgress
 	}
 	code := c.fault.Code
 	c.fault = nil
@@ -494,7 +494,13 @@ func (c *Controller) markDone(id string) {
 	c.store()
 }
 
-// terminal reasons fail a due job at once; others are retried for startGrace.
+// Reasons not yet in pkg/protocol (the orchestrator adds the constants).
+const (
+	reasonLateStart        = protocol.ReasonLateStart
+	reasonReliefInProgress = protocol.ReasonReliefInProgress
+)
+
+// terminal reasons fail a due job at once; others are retried until start_at + startGrace.
 var transient = map[string]bool{protocol.ReasonBusy: true, protocol.ReasonPressureNotIdle: true, protocol.ReasonInterlock: true}
 
 func (c *Controller) runSchedule() {
@@ -510,12 +516,17 @@ func (c *Controller) runSchedule() {
 			c.markDone(j.JobID)
 			continue
 		}
+		if c.now.Sub(at) > startGrace { // never start late, even after a tick gap or clock jump (host sleep)
+			c.markDone(j.JobID)
+			c.event(protocol.EvJobDone, j.JobID, protocol.JobDoneData{Result: protocol.JobFailed, FaultCode: reasonLateStart, EndedAt: protocol.T(c.now)})
+			continue
+		}
 		reason := c.precheck(j)
 		if reason == "" {
 			c.startJob(j)
 			return
 		}
-		if !transient[reason] || c.now.Sub(at) > startGrace {
+		if !transient[reason] {
 			c.markDone(j.JobID)
 			c.event(protocol.EvJobDone, j.JobID, protocol.JobDoneData{Result: protocol.JobFailed, FaultCode: reason, EndedAt: protocol.T(c.now)})
 		}

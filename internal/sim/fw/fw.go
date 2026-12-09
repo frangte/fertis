@@ -352,6 +352,10 @@ func (c *Controller) Snapshot() simapi.FWState {
 		Mode: c.mode, State: c.state, ClaimState: c.fl.ClaimState, Fault: c.fault,
 		ScheduleVersion: c.fl.ScheduleVersion, Config: c.fl.Config,
 		Schedule: slices.Clone(c.fl.Schedule), Warnings: []string{}, BootReason: c.bootReason, Seq: c.seq,
+		Readings: simapi.Readings{PressureBar: round(c.in.p, 3), Pressure2Bar: round(c.in.p2, 3)},
+	}
+	if c.in.probeOK {
+		s.Readings.EC, s.Readings.PH, s.Readings.WaterTempC = round(&c.in.probe.EC, 3), round(&c.in.probe.PH, 3), round(&c.in.probe.TempC, 2)
 	}
 	if s.Schedule == nil {
 		s.Schedule = []protocol.ScheduleJob{}
