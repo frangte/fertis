@@ -12,17 +12,18 @@ import (
 
 // Snapshot is the full state of one simulated cluster, sent 10×/s.
 type Snapshot struct {
-	DeviceID  string                 `json:"device_id"`
-	TS        protocol.Time          `json:"ts"`
-	IsHub     bool                   `json:"is_hub"`
-	Conn      Conn                   `json:"conn"`
-	FW        FWState                `json:"fw"`
-	IO        IO                     `json:"io"`
-	Plant     PlantState             `json:"plant"`
-	Overrides map[string]float64     `json:"overrides"` // active overrides by point
-	Faults    map[string]ActiveFault `json:"faults"`    // active injected faults by name
-	Scenario  *ScenarioState         `json:"scenario,omitempty"`
-	Compare   *Compare               `json:"compare,omitempty"`
+	DeviceID    string                 `json:"device_id"`
+	TS          protocol.Time          `json:"ts"`
+	IsHub       bool                   `json:"is_hub"`
+	Greenhouses int                    `json:"greenhouses"` // physical outlets (-greenhouses flag)
+	Conn        Conn                   `json:"conn"`
+	FW          FWState                `json:"fw"`
+	IO          IO                     `json:"io"`
+	Plant       PlantState             `json:"plant"`
+	Overrides   map[string]float64     `json:"overrides"` // active overrides by point
+	Faults      map[string]ActiveFault `json:"faults"`    // active injected faults by name
+	Scenario    *ScenarioState         `json:"scenario,omitempty"`
+	Compare     *Compare               `json:"compare,omitempty"`
 }
 
 // Conn is the "Kết nối" panel.
@@ -52,6 +53,16 @@ type FWState struct {
 	Warnings        []string               `json:"warnings"` // active non-latched alarm codes
 	BootReason      protocol.BootReason    `json:"boot_reason"`
 	Seq             int64                  `json:"seq"`
+	Readings        Readings               `json:"readings"` // what the controller measures now
+}
+
+// Readings are the controller's current measured values (nil = sensor faulted/offline).
+type Readings struct {
+	PressureBar  *float64 `json:"pressure_bar"`
+	Pressure2Bar *float64 `json:"pressure2_bar"`
+	EC           *float64 `json:"ec"`
+	PH           *float64 `json:"ph"`
+	WaterTempC   *float64 `json:"water_temp_c"`
 }
 
 type JobState struct {

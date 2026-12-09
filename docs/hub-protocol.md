@@ -49,7 +49,7 @@ Then, continuously: `devices` (1 Hz and on any change), `snapshot` (10 Hz per de
 
 Override points, fault names and scenario names are the `Point*`, `Fault*`, `Sc*` constants in `simapi` (`%d` = 1-based index).
 Faults with the `net.`, `power.` or `fw.` prefix are handled by the device runtime (D). All others go to `plant.SetFault` (A).
-`scenario` runs `internal/sim/scenario`: a scenario only changes faults/overrides/environment and narrates each step into the log. It never starts a job.
+`scenario` runs `internal/sim/scenario` (API: `scenario.Start(name, Env)`, `Runner.Step()` every loop tick, `State()`, `Cancel()`; the runtime implements `Env`): a scenario only changes faults/overrides/environment and narrates each step into the log. It never starts a job.
 
 ## Compare panel
 
