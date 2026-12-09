@@ -64,6 +64,8 @@ func (in *Ingest) Run(ctx context.Context, cfg MQTTConfig) {
 		SetUsername(cfg.Username).SetPassword(cfg.Password).
 		SetCleanSession(true).SetAutoReconnect(true).
 		SetConnectRetry(true).SetConnectRetryInterval(2 * time.Second).SetMaxReconnectInterval(10 * time.Second).
+		// paho's default 30 s connect timeout stalls start-up when the first SYN hits a still-booting broker.
+		SetConnectTimeout(5 * time.Second).
 		SetKeepAlive(30 * time.Second).
 		// Subscriptions use nil callbacks so every delivery hits this one handler exactly once.
 		SetDefaultPublishHandler(in.route).

@@ -119,3 +119,4 @@ One line each: decision — reason. Spec = docs/SPEC.md. Agents report theirs; t
 ## Wave 3 (e2e)
 - `scripts/e2e.sh` runs its own sims (run-unique ids) on hub port 7077 and its own farm — it never touches dev sims on 7007, and reruns need no cleanup.
 - e2e runs under `caffeinate -i` — a sleeping laptop pauses the sims and breaks real-time checks.
+- Backend paho client uses a 5 s connect timeout — the default 30 s left the server disconnected for 30 s on a cold `make up` (first SYN to a still-booting EMQX was dropped); found by e2e criterion 2.
