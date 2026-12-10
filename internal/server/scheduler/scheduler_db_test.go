@@ -52,7 +52,7 @@ type env struct {
 
 // newEnv creates an isolated farm with n clusters (2 greenhouses each) and a 60 s recipe.
 // DB-backed: skipped unless DATABASE_URL points at a migrated database.
-func newEnv(t *testing.T, n int, maxPumps int32) *env {
+func newEnv(t *testing.T, n int) *env {
 	url := os.Getenv("DATABASE_URL")
 	if url == "" {
 		t.Skip("DATABASE_URL not set")
@@ -71,7 +71,7 @@ func newEnv(t *testing.T, n int, maxPumps int32) *env {
 	alerts := &alert.Service{Q: q, Live: lv, Log: log, Now: time.Now}
 	e := &env{t: t, ctx: ctx, q: q, alerts: alerts,
 		s: New(q, pool, lv, hub, &Syncer{Q: q, Bus: bus, Log: log}, alerts, log)}
-	e.farm, err = q.CreateFarm(ctx, store.CreateFarmParams{Name: "sched-test", MaxConcurrentPumps: maxPumps, Timezone: "Asia/Ho_Chi_Minh"})
+	e.farm, err = q.CreateFarm(ctx, store.CreateFarmParams{Name: "sched-test", Timezone: "Asia/Ho_Chi_Minh"})
 	must(t, err)
 	e.recipe, err = q.CreateRecipe(ctx, store.CreateRecipeParams{FarmID: e.farm.ID, Name: "r", DosingPair: 1, PreS: 10, DoseS: 20, FlushS: 7})
 	must(t, err)
@@ -132,7 +132,7 @@ func (e *env) event(dev, typ, jobID string, ts time.Time, data any) {
 }
 
 func TestJobStateFromEventsDB(t *testing.T) {
-	e := newEnv(t, 2, 2)
+	e := newEnv(t, 2)
 	now := time.Now().Truncate(time.Millisecond)
 	tag := now.UnixNano()
 	a := e.job(0, fmt.Sprintf("t-ja-%d", tag), now)
@@ -195,7 +195,7 @@ func TestJobStateFromEventsDB(t *testing.T) {
 }
 
 func TestAlarmDedupeClearDB(t *testing.T) {
-	e := newEnv(t, 1, 2)
+	e := newEnv(t, 1)
 	dev := e.devices[0]
 	raise := func(code string, latched bool) (model.Alarm, bool) {
 		a, isNew, err := e.alerts.Raise(e.ctx, alert.Alert{DeviceID: dev, Code: code, Source: "device", Latched: latched})
@@ -241,36 +241,41 @@ func TestAlarmDedupeClearDB(t *testing.T) {
 func ptr[T any](v T) *T { return &v }
 
 func TestPlanFarmDB(t *testing.T) {
-	e := newEnv(t, 3, 2)
+	e := newEnv(t, 3)
 	loc, _ := time.LoadLocation("Asia/Ho_Chi_Minh")
 	// Pin "now" to 05:00 local so a 06:00 schedule is always in the window.
 	l := time.Now().In(loc)
 	now := time.Date(l.Year(), l.Month(), l.Day(), 5, 0, 0, 0, loc)
 	e.s.Now = func() time.Time { return now }
 	var scheds []store.Schedule
-	for i, c := range e.clusters {
-		sc, err := e.q.CreateSchedule(e.ctx, store.CreateScheduleParams{ClusterID: c.ID, GreenhouseID: e.ghs[i][0].ID, RecipeID: e.recipe.ID,
+	add := func(c, g int) {
+		sc, err := e.q.CreateSchedule(e.ctx, store.CreateScheduleParams{ClusterID: e.clusters[c].ID, GreenhouseID: e.ghs[c][g].ID, RecipeID: e.recipe.ID,
 			StartTime: pgtype.Time{Microseconds: 6 * 3600 * 1e6, Valid: true}, DaysOfWeek: []int16{1, 2, 3, 4, 5, 6, 7}, Enabled: true})
 		must(t, err)
 		scheds = append(scheds, sc)
 	}
+	// All three clusters at 06:00 run together; cluster 0's second greenhouse waits for its first.
+	add(0, 0)
+	add(1, 0)
+	add(2, 0)
+	add(0, 1)
 	must(t, e.s.planFarm(e.ctx, e.farm, nil))
 	jobs, err := e.q.ListJobs(e.ctx, store.ListJobsParams{FarmID: &e.farm.ID, Lim: 100})
 	must(t, err)
-	if len(jobs) != 6 {
-		t.Fatalf("want 2 days × 3 clusters, got %d", len(jobs))
+	if len(jobs) != 8 {
+		t.Fatalf("want 2 days × 4 schedules, got %d", len(jobs))
 	}
 	shifted := 0
 	for _, j := range jobs {
 		if mj := model.JobFrom(j.Job, j.GreenhouseNo); mj.Shifted {
 			shifted++
-			if j.Job.ClusterID != e.clusters[2].ID || mj.StartAt.Sub(mj.PlannedStartAt) != EstimateDuration(10, 20, 7, protocol.Thresholds{}) {
+			if j.Job.GreenhouseID != e.ghs[0][1].ID || mj.StartAt.Sub(mj.PlannedStartAt) != EstimateDuration(10, 20, 7, protocol.Thresholds{}) {
 				t.Fatalf("wrong shift: %+v", mj)
 			}
 		}
 	}
 	if shifted != 2 {
-		t.Fatalf("want the third cluster shifted each day, got %d shifted", shifted)
+		t.Fatalf("want cluster 0's second greenhouse shifted each day, got %d shifted", shifted)
 	}
 	v := func(i int) int64 { c, _ := e.q.GetCluster(e.ctx, e.clusters[i].ID); return c.ScheduleVersion }
 	if v(0) != 2 {
@@ -283,24 +288,24 @@ func TestPlanFarmDB(t *testing.T) {
 		t.Fatal("regeneration bumped versions")
 	}
 
-	// Preview matches and warns about the shift.
+	// Preview matches and warns about the overlap.
 	items, warns, err := e.s.Preview(e.ctx, e.farm.ID, now, now.Add(Horizon))
 	must(t, err)
-	if len(items) != 6 || len(warns) != 2 || warns[0].Kind != "shifted" {
+	if len(items) != 8 || len(warns) != 2 || warns[0].Kind != "overlap" {
 		t.Fatalf("preview: %d items, warnings %+v", len(items), warns)
 	}
 
-	// Removing cluster 0's schedule removes its jobs, unshifts cluster 2 and bumps both.
+	// Removing cluster 0's first schedule removes its jobs, unshifts the second and bumps only cluster 0.
 	_, err = e.q.DeleteSchedule(e.ctx, scheds[0].ID)
 	must(t, err)
 	must(t, e.s.planFarm(e.ctx, e.farm, nil))
 	jobs, _ = e.q.ListJobs(e.ctx, store.ListJobsParams{FarmID: &e.farm.ID, Lim: 100})
 	for _, j := range jobs {
-		if j.Job.ClusterID == e.clusters[0].ID || !j.Job.StartAt.Equal(j.Job.PlannedStartAt) {
+		if j.Job.GreenhouseID == e.ghs[0][0].ID || !j.Job.StartAt.Equal(j.Job.PlannedStartAt) {
 			t.Fatalf("after delete: %+v", j.Job)
 		}
 	}
-	if len(jobs) != 4 || v(0) != 3 || v(2) != 3 || v(1) != 2 {
+	if len(jobs) != 6 || v(0) != 3 || v(1) != 2 || v(2) != 2 {
 		t.Fatalf("jobs %d, versions %d %d %d", len(jobs), v(0), v(1), v(2))
 	}
 
@@ -312,7 +317,7 @@ func TestPlanFarmDB(t *testing.T) {
 }
 
 func TestServerAlarmRulesDB(t *testing.T) {
-	e := newEnv(t, 1, 2)
+	e := newEnv(t, 1)
 	dev := e.devices[0]
 	now := time.Now()
 	e.alerts.Now = func() time.Time { return now }

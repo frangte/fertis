@@ -10,31 +10,24 @@ import (
 )
 
 const createFarm = `-- name: CreateFarm :one
-INSERT INTO farms (name, address, max_concurrent_pumps, timezone)
-VALUES ($1, $2, $3, $4)
-RETURNING id, name, address, max_concurrent_pumps, timezone, created_at
+INSERT INTO farms (name, address, timezone)
+VALUES ($1, $2, $3)
+RETURNING id, name, address, timezone, created_at
 `
 
 type CreateFarmParams struct {
-	Name               string `json:"name"`
-	Address            string `json:"address"`
-	MaxConcurrentPumps int32  `json:"max_concurrent_pumps"`
-	Timezone           string `json:"timezone"`
+	Name     string `json:"name"`
+	Address  string `json:"address"`
+	Timezone string `json:"timezone"`
 }
 
 func (q *Queries) CreateFarm(ctx context.Context, arg CreateFarmParams) (Farm, error) {
-	row := q.db.QueryRow(ctx, createFarm,
-		arg.Name,
-		arg.Address,
-		arg.MaxConcurrentPumps,
-		arg.Timezone,
-	)
+	row := q.db.QueryRow(ctx, createFarm, arg.Name, arg.Address, arg.Timezone)
 	var i Farm
 	err := row.Scan(
 		&i.ID,
 		&i.Name,
 		&i.Address,
-		&i.MaxConcurrentPumps,
 		&i.Timezone,
 		&i.CreatedAt,
 	)
@@ -42,7 +35,7 @@ func (q *Queries) CreateFarm(ctx context.Context, arg CreateFarmParams) (Farm, e
 }
 
 const getFarm = `-- name: GetFarm :one
-SELECT id, name, address, max_concurrent_pumps, timezone, created_at FROM farms WHERE id = $1
+SELECT id, name, address, timezone, created_at FROM farms WHERE id = $1
 `
 
 func (q *Queries) GetFarm(ctx context.Context, id int64) (Farm, error) {
@@ -52,7 +45,6 @@ func (q *Queries) GetFarm(ctx context.Context, id int64) (Farm, error) {
 		&i.ID,
 		&i.Name,
 		&i.Address,
-		&i.MaxConcurrentPumps,
 		&i.Timezone,
 		&i.CreatedAt,
 	)
@@ -60,7 +52,7 @@ func (q *Queries) GetFarm(ctx context.Context, id int64) (Farm, error) {
 }
 
 const listFarms = `-- name: ListFarms :many
-SELECT id, name, address, max_concurrent_pumps, timezone, created_at FROM farms ORDER BY id
+SELECT id, name, address, timezone, created_at FROM farms ORDER BY id
 `
 
 func (q *Queries) ListFarms(ctx context.Context) ([]Farm, error) {
@@ -76,7 +68,6 @@ func (q *Queries) ListFarms(ctx context.Context) ([]Farm, error) {
 			&i.ID,
 			&i.Name,
 			&i.Address,
-			&i.MaxConcurrentPumps,
 			&i.Timezone,
 			&i.CreatedAt,
 		); err != nil {
@@ -94,25 +85,22 @@ const updateFarm = `-- name: UpdateFarm :one
 UPDATE farms
 SET name                 = COALESCE($1, name),
     address              = COALESCE($2, address),
-    max_concurrent_pumps = COALESCE($3, max_concurrent_pumps),
-    timezone             = COALESCE($4, timezone)
-WHERE id = $5
-RETURNING id, name, address, max_concurrent_pumps, timezone, created_at
+    timezone             = COALESCE($3, timezone)
+WHERE id = $4
+RETURNING id, name, address, timezone, created_at
 `
 
 type UpdateFarmParams struct {
-	Name               *string `json:"name"`
-	Address            *string `json:"address"`
-	MaxConcurrentPumps *int32  `json:"max_concurrent_pumps"`
-	Timezone           *string `json:"timezone"`
-	ID                 int64   `json:"id"`
+	Name     *string `json:"name"`
+	Address  *string `json:"address"`
+	Timezone *string `json:"timezone"`
+	ID       int64   `json:"id"`
 }
 
 func (q *Queries) UpdateFarm(ctx context.Context, arg UpdateFarmParams) (Farm, error) {
 	row := q.db.QueryRow(ctx, updateFarm,
 		arg.Name,
 		arg.Address,
-		arg.MaxConcurrentPumps,
 		arg.Timezone,
 		arg.ID,
 	)
@@ -121,7 +109,6 @@ func (q *Queries) UpdateFarm(ctx context.Context, arg UpdateFarmParams) (Farm, e
 		&i.ID,
 		&i.Name,
 		&i.Address,
-		&i.MaxConcurrentPumps,
 		&i.Timezone,
 		&i.CreatedAt,
 	)

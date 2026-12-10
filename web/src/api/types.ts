@@ -3,7 +3,7 @@
 export type Severity = 'critical' | 'high' | 'medium' | 'low'
 export type JobState = 'planned' | 'synced' | 'running' | 'done' | 'failed' | 'missed' | 'interrupted' | 'cancelled'
 
-export interface Farm { id: number; name: string; address: string; max_concurrent_pumps: number; timezone: string }
+export interface Farm { id: number; name: string; address: string; timezone: string }
 
 export interface Device {
   id: string; claim_state: 'pending' | 'assigned'; model: string; fw_version: string; greenhouses: number
@@ -97,7 +97,7 @@ export interface Schedule {
 }
 
 export type PreviewJob = Job & { conflict?: string }
-export interface PreviewWarning { job_id: string; kind: 'shifted' | 'overlap'; message: string }
+export interface PreviewWarning { job_id: string; kind: 'overlap'; message: string }
 export interface Preview { items: PreviewJob[]; warnings: PreviewWarning[] }
 
 export interface DeviceEvent { seq: number; ts: string; type: string; job_id?: string; replayed?: boolean; data?: Record<string, unknown> }

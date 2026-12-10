@@ -29,15 +29,14 @@ func DeviceFrom(d store.Device) Device {
 }
 
 type Farm struct {
-	ID                 int64  `json:"id"`
-	Name               string `json:"name"`
-	Address            string `json:"address"`
-	MaxConcurrentPumps int    `json:"max_concurrent_pumps"`
-	Timezone           string `json:"timezone"`
+	ID       int64  `json:"id"`
+	Name     string `json:"name"`
+	Address  string `json:"address"`
+	Timezone string `json:"timezone"`
 }
 
 func FarmFrom(f store.Farm) Farm {
-	return Farm{ID: f.ID, Name: f.Name, Address: f.Address, MaxConcurrentPumps: int(f.MaxConcurrentPumps), Timezone: f.Timezone}
+	return Farm{ID: f.ID, Name: f.Name, Address: f.Address, Timezone: f.Timezone}
 }
 
 type Greenhouse struct {
