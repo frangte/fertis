@@ -1,12 +1,12 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 	"time"
 
@@ -16,7 +16,7 @@ import (
 )
 
 func testServer() *Server {
-	return &Server{Auth: Auth{User: "admin", Pass: "pw", Token: "tok", SessionSecret: []byte("secret")},
+	return &Server{Auth: Auth{SessionSecret: []byte("secret")},
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 }
 
@@ -32,52 +32,41 @@ func TestSessionCookie(t *testing.T) {
 	if _, ok := s.sessionUser(v[:len(v)-2] + "xx"); ok {
 		t.Fatal("tampered cookie accepted")
 	}
-	other := &Server{Auth: Auth{User: "admin", SessionSecret: []byte("other")}}
+	other := &Server{Auth: Auth{SessionSecret: []byte("other")}}
 	if _, ok := other.sessionUser(v); ok {
 		t.Fatal("cookie signed with another secret accepted")
 	}
 }
 
-func TestRequireAuthAndLogin(t *testing.T) {
+// Login and the DB principal lookup are covered by scripts/e2e.sh; this checks the pure scope rules.
+func TestScopeAndRoles(t *testing.T) {
 	s := testServer()
-	ok := s.requireAuth(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(204) }))
-	do := func(path string, mod func(*http.Request)) int {
-		r := httptest.NewRequest("GET", path, nil)
-		mod(r)
-		w := httptest.NewRecorder()
-		ok.ServeHTTP(w, r)
+	if w := httptest.NewRecorder(); func() int {
+		s.requireAuth(http.NotFoundHandler()).ServeHTTP(w, httptest.NewRequest("GET", "/api/v1/me", nil))
 		return w.Code
+	}() != 401 {
+		t.Fatal("no cookie must be 401")
 	}
-	if c := do("/api/v1/me", func(*http.Request) {}); c != 401 {
-		t.Fatalf("no auth: %d", c)
+	tenant := int64(7)
+	as := func(p principal) context.Context { return context.WithValue(context.Background(), ctxKey{}, p) }
+	super := as(principal{Role: roleSuper})
+	member := as(principal{Role: roleMember, TenantID: &tenant, FarmIds: []int64{1, 2}})
+	if inFarm(super, 99) != nil || inFarm(member, 2) != nil {
+		t.Fatal("in-scope farm refused")
 	}
-	if c := do("/api/v1/me", func(r *http.Request) { r.Header.Set("Authorization", "Bearer tok") }); c != 204 {
-		t.Fatalf("bearer: %d", c)
+	if err := inFarm(member, 3); err == nil || err.(*model.Error).Status != 404 {
+		t.Fatalf("other tenant's farm must be 404, got %v", err)
 	}
-	if c := do("/api/v1/me", func(r *http.Request) { r.Header.Set("Authorization", "Bearer nope") }); c != 401 {
-		t.Fatalf("bad bearer: %d", c)
+	if inFarm(as(principal{}), 1) == nil {
+		t.Fatal("no principal must see nothing")
 	}
-	if c := do("/api/v1/ws?token=tok", func(*http.Request) {}); c != 204 {
-		t.Fatalf("ws query token: %d", c)
-	}
-	if c := do("/api/v1/me?token=tok", func(*http.Request) {}); c != 401 {
-		t.Fatalf("query token must only work on /ws: %d", c)
-	}
-
-	// Login sets a cookie that passes requireAuth; wrong password is 401.
-	w := httptest.NewRecorder()
-	s.login(w, httptest.NewRequest("POST", "/", strings.NewReader(`{"username":"admin","password":"bad"}`)))
-	if w.Code != 401 {
-		t.Fatalf("bad login: %d", w.Code)
-	}
-	w = httptest.NewRecorder()
-	s.login(w, httptest.NewRequest("POST", "/", strings.NewReader(`{"username":"admin","password":"pw"}`)))
-	cookies := w.Result().Cookies()
-	if w.Code != 200 || len(cookies) != 1 || !cookies[0].HttpOnly {
-		t.Fatalf("login: %d %v", w.Code, cookies)
-	}
-	if c := do("/api/v1/me", func(r *http.Request) { r.AddCookie(cookies[0]) }); c != 204 {
-		t.Fatalf("cookie: %d", c)
+	h := s.allow(roleSuper, roleAdmin)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(204) }))
+	for ctx, want := range map[context.Context]int{super: 204, member: 403, as(principal{Role: roleAdmin}): 204} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("POST", "/", nil).WithContext(ctx))
+		if w.Code != want {
+			t.Errorf("allow: got %d want %d", w.Code, want)
+		}
 	}
 }
 

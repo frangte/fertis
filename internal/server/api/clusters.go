@@ -26,7 +26,11 @@ func (s *Server) clusterParam(r *http.Request) (store.Cluster, error) {
 	if err != nil {
 		return store.Cluster{}, err
 	}
-	return s.Q.GetCluster(r.Context(), id)
+	c, err := s.Q.GetCluster(r.Context(), id)
+	if err != nil {
+		return c, err
+	}
+	return c, inFarm(r.Context(), c.FarmID)
 }
 
 func (s *Server) getCluster(w http.ResponseWriter, r *http.Request) {
@@ -167,7 +171,7 @@ func applyPatch(cfg *protocol.DeviceConfig, name string, p configPatch) (string,
 }
 
 func (s *Server) patchConfig(w http.ResponseWriter, r *http.Request) {
-	id, err := idParam(r)
+	cur, err := s.clusterParam(r)
 	if err != nil {
 		s.writeErr(w, err)
 		return
@@ -177,7 +181,7 @@ func (s *Server) patchConfig(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, err)
 		return
 	}
-	c, err := s.updateConfig(r.Context(), id, p)
+	c, err := s.updateConfig(r.Context(), cur.ID, p)
 	if err != nil {
 		s.writeErr(w, err)
 		return

@@ -55,8 +55,26 @@ func validateRecipe(rc *model.Recipe) error {
 	return nil
 }
 
+// recipeParam loads the recipe from the URL; other tenants' recipes are 404.
+func (s *Server) recipeParam(r *http.Request) (store.Recipe, error) {
+	id, err := idParam(r)
+	if err != nil {
+		return store.Recipe{}, err
+	}
+	rc, err := s.Q.GetRecipe(r.Context(), id)
+	if err != nil {
+		return rc, err
+	}
+	return rc, inFarm(r.Context(), rc.FarmID)
+}
+
 func (s *Server) listRecipes(w http.ResponseWriter, r *http.Request) {
 	farm, err := queryID(r, "farm_id")
+	if err == nil && farm != nil {
+		err = inFarm(r.Context(), *farm)
+	} else if err == nil && who(r.Context()).Role != roleSuper {
+		err = badReq("farm_id required")
+	}
 	if err != nil {
 		s.writeErr(w, err)
 		return
@@ -74,12 +92,7 @@ func (s *Server) listRecipes(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) getRecipe(w http.ResponseWriter, r *http.Request) {
-	id, err := idParam(r)
-	if err != nil {
-		s.writeErr(w, err)
-		return
-	}
-	rc, err := s.Q.GetRecipe(r.Context(), id)
+	rc, err := s.recipeParam(r)
 	if err != nil {
 		s.writeErr(w, err)
 		return
@@ -97,6 +110,10 @@ func (s *Server) createRecipe(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, err)
 		return
 	}
+	if inFarm(r.Context(), rc.FarmID) != nil {
+		s.writeErr(w, badReq("farm not found"))
+		return
+	}
 	row, err := s.Q.CreateRecipe(r.Context(), store.CreateRecipeParams{FarmID: rc.FarmID, Name: rc.Name, DosingPair: int16(rc.DosingPair),
 		PreS: int32(rc.PreS), DoseS: int32(rc.DoseS), FlushS: int32(rc.FlushS), EcMin: rc.ECMin, EcMax: rc.ECMax,
 		PhMin: rc.PHMin, PhMax: rc.PHMax, StopOnEc: rc.StopOnEC})
@@ -112,12 +129,8 @@ func (s *Server) createRecipe(w http.ResponseWriter, r *http.Request) {
 
 // patchRecipe merges the body onto the current recipe (absent keys keep their value; null clears a bound).
 func (s *Server) patchRecipe(w http.ResponseWriter, r *http.Request) {
-	id, err := idParam(r)
-	if err != nil {
-		s.writeErr(w, err)
-		return
-	}
-	cur, err := s.Q.GetRecipe(r.Context(), id)
+	cur, err := s.recipeParam(r)
+	id := cur.ID
 	if err != nil {
 		s.writeErr(w, err)
 		return
@@ -144,12 +157,12 @@ func (s *Server) patchRecipe(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) deleteRecipe(w http.ResponseWriter, r *http.Request) {
-	id, err := idParam(r)
+	cur, err := s.recipeParam(r)
 	if err != nil {
 		s.writeErr(w, err)
 		return
 	}
-	n, err := s.Q.DeleteRecipe(r.Context(), id)
+	n, err := s.Q.DeleteRecipe(r.Context(), cur.ID)
 	switch {
 	case pgCode(err) == "23503":
 		s.writeErr(w, model.Err(http.StatusConflict, "conflict", "recipe is used by schedules or jobs"))

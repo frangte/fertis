@@ -5,13 +5,15 @@ import { api } from '../api/client'
 import { useLiveConnection } from '../live/ws'
 import { useLive } from '../live/store'
 import { AlarmNotifier } from './AlarmNotifier'
+import { useMe } from './useMe'
 
-const nav = [
+const allNav = [
   { to: '/', key: 'overview', icon: '▦' },
   { to: '/schedule', key: 'schedule', icon: '◷' },
   { to: '/recipes', key: 'recipes', icon: '⚗\uFE0E' },
   { to: '/jobs', key: 'jobs', icon: '☰' },
   { to: '/alarms', key: 'alarms', icon: '⚠\uFE0E' },
+  { to: '/admin', key: 'admin', icon: '⚙\uFE0E' },
 ]
 
 export function Layout() {
@@ -20,6 +22,8 @@ export function Layout() {
   const navigate = useNavigate()
   const ws = useLive((s) => s.wsStatus)
   const openCount = useLive((s) => Object.keys(s.openAlarms).length)
+  const { me, canWrite } = useMe()
+  const nav = allNav.filter((n) => n.key !== 'admin' || canWrite)
   useLiveConnection(qc)
 
   const logout = async () => {
@@ -34,6 +38,7 @@ export function Layout() {
       <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/90 backdrop-blur">
         <div className="mx-auto flex max-w-7xl items-center gap-4 px-4 py-3">
           <span className="text-lg font-bold text-emerald-800">{t('app.name')}</span>
+          {me?.tenant && <span className="truncate text-sm font-medium text-slate-600">{me.tenant.name}</span>}
           <nav className="hidden gap-1 md:flex">
             {nav.map((n) => (
               <NavLink key={n.to} to={n.to} end={n.to === '/'}
@@ -50,7 +55,7 @@ export function Layout() {
       </header>
       <AlarmNotifier />
       <main className="mx-auto max-w-7xl p-4"><Outlet /></main>
-      <nav className="fixed inset-x-0 bottom-0 z-10 grid grid-cols-5 border-t border-slate-200 bg-white md:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-10 grid auto-cols-fr grid-flow-col border-t border-slate-200 bg-white md:hidden">
         {nav.map((n) => (
           <NavLink key={n.to} to={n.to} end={n.to === '/'}
             className={({ isActive }) => `flex flex-col items-center py-2 text-[11px] ${isActive ? 'text-emerald-700 font-semibold' : 'text-slate-500'}`}>

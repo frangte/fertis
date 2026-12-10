@@ -15,6 +15,7 @@ type farmBody struct {
 	Address            *string `json:"address"`
 	MaxConcurrentPumps *int32  `json:"max_concurrent_pumps"`
 	Timezone           *string `json:"timezone"`
+	TenantID           *int64  `json:"tenant_id"`
 }
 
 func (b *farmBody) validate() error {
@@ -46,7 +47,9 @@ func (s *Server) listFarms(w http.ResponseWriter, r *http.Request) {
 	}
 	out := model.Items[model.Farm]{Items: make([]model.Farm, 0, len(rows))}
 	for _, f := range rows {
-		out.Items = append(out.Items, model.FarmFrom(f))
+		if inFarm(r.Context(), f.ID) == nil {
+			out.Items = append(out.Items, model.FarmFrom(f))
+		}
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -98,7 +101,7 @@ func (s *Server) updateFarm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f, err := s.Q.UpdateFarm(r.Context(), store.UpdateFarmParams{ID: id, Name: b.Name, Address: b.Address,
-		MaxConcurrentPumps: b.MaxConcurrentPumps, Timezone: b.Timezone})
+		MaxConcurrentPumps: b.MaxConcurrentPumps, Timezone: b.Timezone, TenantID: b.TenantID})
 	if err != nil {
 		s.writeErr(w, err)
 		return
@@ -143,6 +146,10 @@ func (s *Server) overview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	if err := inFarm(ctx, id); err != nil {
+		s.writeErr(w, err)
+		return
+	}
 	farm, err := s.Q.GetFarm(ctx, id)
 	if err != nil {
 		s.writeErr(w, err)

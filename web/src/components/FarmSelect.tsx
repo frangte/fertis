@@ -24,7 +24,7 @@ export function FarmSelect() {
     <div className="min-w-48 flex-1 sm:flex-none">
       <label className="label" htmlFor="farm">{t('farm.select')}</label>
       <select id="farm" className="input" value={farm?.id ?? ''} onChange={(e) => setFarmId(Number(e.target.value))}>
-        {list.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+        {list.map((f) => <option key={f.id} value={f.id}>{f.name}{f.tenant_id ? '' : ` · ${t('farm.unassigned')}`}</option>)}
       </select>
     </div>
   )

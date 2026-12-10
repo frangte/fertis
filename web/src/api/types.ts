@@ -3,7 +3,12 @@
 export type Severity = 'critical' | 'high' | 'medium' | 'low'
 export type JobState = 'planned' | 'synced' | 'running' | 'done' | 'failed' | 'missed' | 'interrupted' | 'cancelled'
 
-export interface Farm { id: number; name: string; address: string; max_concurrent_pumps: number; timezone: string }
+export interface Farm { id: number; name: string; address: string; max_concurrent_pumps: number; timezone: string; tenant_id?: number | null }
+
+export type Role = 'superadmin' | 'admin' | 'member'
+export interface Me { id: number; username: string; role: Role; tenant: { id: number; name: string } | null }
+export interface Tenant { id: number; name: string; created_at: string }
+export interface User { id: number; username: string; role: Role; tenant_id: number | null; created_at: string }
 
 export interface Device {
   id: string; claim_state: 'pending' | 'assigned'; model: string; fw_version: string; greenhouses: number

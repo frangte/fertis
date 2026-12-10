@@ -12,7 +12,7 @@ import (
 const createFarm = `-- name: CreateFarm :one
 INSERT INTO farms (name, address, max_concurrent_pumps, timezone)
 VALUES ($1, $2, $3, $4)
-RETURNING id, name, address, max_concurrent_pumps, timezone, created_at
+RETURNING id, name, address, max_concurrent_pumps, timezone, created_at, tenant_id
 `
 
 type CreateFarmParams struct {
@@ -37,12 +37,13 @@ func (q *Queries) CreateFarm(ctx context.Context, arg CreateFarmParams) (Farm, e
 		&i.MaxConcurrentPumps,
 		&i.Timezone,
 		&i.CreatedAt,
+		&i.TenantID,
 	)
 	return i, err
 }
 
 const getFarm = `-- name: GetFarm :one
-SELECT id, name, address, max_concurrent_pumps, timezone, created_at FROM farms WHERE id = $1
+SELECT id, name, address, max_concurrent_pumps, timezone, created_at, tenant_id FROM farms WHERE id = $1
 `
 
 func (q *Queries) GetFarm(ctx context.Context, id int64) (Farm, error) {
@@ -55,12 +56,13 @@ func (q *Queries) GetFarm(ctx context.Context, id int64) (Farm, error) {
 		&i.MaxConcurrentPumps,
 		&i.Timezone,
 		&i.CreatedAt,
+		&i.TenantID,
 	)
 	return i, err
 }
 
 const listFarms = `-- name: ListFarms :many
-SELECT id, name, address, max_concurrent_pumps, timezone, created_at FROM farms ORDER BY id
+SELECT id, name, address, max_concurrent_pumps, timezone, created_at, tenant_id FROM farms ORDER BY id
 `
 
 func (q *Queries) ListFarms(ctx context.Context) ([]Farm, error) {
@@ -79,6 +81,7 @@ func (q *Queries) ListFarms(ctx context.Context) ([]Farm, error) {
 			&i.MaxConcurrentPumps,
 			&i.Timezone,
 			&i.CreatedAt,
+			&i.TenantID,
 		); err != nil {
 			return nil, err
 		}
@@ -95,9 +98,10 @@ UPDATE farms
 SET name                 = COALESCE($1, name),
     address              = COALESCE($2, address),
     max_concurrent_pumps = COALESCE($3, max_concurrent_pumps),
-    timezone             = COALESCE($4, timezone)
-WHERE id = $5
-RETURNING id, name, address, max_concurrent_pumps, timezone, created_at
+    timezone             = COALESCE($4, timezone),
+    tenant_id            = COALESCE($5, tenant_id)
+WHERE id = $6
+RETURNING id, name, address, max_concurrent_pumps, timezone, created_at, tenant_id
 `
 
 type UpdateFarmParams struct {
@@ -105,6 +109,7 @@ type UpdateFarmParams struct {
 	Address            *string `json:"address"`
 	MaxConcurrentPumps *int32  `json:"max_concurrent_pumps"`
 	Timezone           *string `json:"timezone"`
+	TenantID           *int64  `json:"tenant_id"`
 	ID                 int64   `json:"id"`
 }
 
@@ -114,6 +119,7 @@ func (q *Queries) UpdateFarm(ctx context.Context, arg UpdateFarmParams) (Farm, e
 		arg.Address,
 		arg.MaxConcurrentPumps,
 		arg.Timezone,
+		arg.TenantID,
 		arg.ID,
 	)
 	var i Farm
@@ -124,6 +130,7 @@ func (q *Queries) UpdateFarm(ctx context.Context, arg UpdateFarmParams) (Farm, e
 		&i.MaxConcurrentPumps,
 		&i.Timezone,
 		&i.CreatedAt,
+		&i.TenantID,
 	)
 	return i, err
 }

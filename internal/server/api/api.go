@@ -2,6 +2,7 @@
 package api
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -11,6 +12,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -19,6 +21,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"golang.org/x/crypto/bcrypt"
 
 	"ferti/internal/server/alert"
 	"ferti/internal/server/command"
@@ -37,8 +40,7 @@ const (
 )
 
 type Auth struct {
-	User, Pass, Token string
-	SessionSecret     []byte
+	SessionSecret []byte
 }
 
 type Server struct {
@@ -70,45 +72,55 @@ func (s *Server) Routes() http.Handler {
 
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)
+			// Every role (member included): read the farms in scope, ack alarms.
 			r.Get("/me", s.me)
-			r.Get("/ws", s.Hub.ServeHTTP)
-
-			r.Get("/devices", s.listDevices)
-			r.Post("/devices/{id}/assign", s.assign)
-			r.Get("/devices/{id}/server-state", s.serverState)
-
+			r.Get("/ws", s.ws)
 			r.Get("/farms", s.listFarms)
-			r.Post("/farms", s.createFarm)
-			r.Patch("/farms/{id}", s.updateFarm)
 			r.Get("/farms/{id}/overview", s.overview)
-
 			r.Get("/clusters/{id}", s.getCluster)
-			r.Patch("/clusters/{id}/config", s.patchConfig)
-			r.Post("/clusters/{id}/ping", s.ping)
-			r.Post("/clusters/{id}/run-now", s.runNow)
-			r.Post("/clusters/{id}/stop", s.stop)
-			r.Post("/clusters/{id}/reset-fault", s.resetFault)
 			r.Get("/clusters/{id}/telemetry", s.telemetry)
 			r.Get("/clusters/{id}/commands", s.commands)
-
 			r.Get("/recipes", s.listRecipes)
-			r.Post("/recipes", s.createRecipe)
 			r.Get("/recipes/{id}", s.getRecipe)
-			r.Patch("/recipes/{id}", s.patchRecipe)
-			r.Delete("/recipes/{id}", s.deleteRecipe)
-
 			r.Get("/schedules", s.listSchedules)
-			r.Post("/schedules", s.createSchedule)
 			r.Get("/schedules/preview", s.previewSchedules)
 			r.Get("/schedules/{id}", s.getSchedule)
-			r.Patch("/schedules/{id}", s.patchSchedule)
-			r.Delete("/schedules/{id}", s.deleteSchedule)
-
 			r.Get("/jobs", s.listJobs)
 			r.Get("/jobs/{id}", s.getJob)
-
 			r.Get("/alarms", s.listAlarms)
 			r.Post("/alarms/{id}/ack", s.ackAlarm)
+
+			// Tenant admins: run the devices of their own farms and manage their own users.
+			r.Group(func(r chi.Router) {
+				r.Use(s.allow(roleSuper, roleAdmin))
+				r.Patch("/clusters/{id}/config", s.patchConfig)
+				r.Post("/clusters/{id}/ping", s.ping)
+				r.Post("/clusters/{id}/run-now", s.runNow)
+				r.Post("/clusters/{id}/stop", s.stop)
+				r.Post("/clusters/{id}/reset-fault", s.resetFault)
+				r.Post("/recipes", s.createRecipe)
+				r.Patch("/recipes/{id}", s.patchRecipe)
+				r.Delete("/recipes/{id}", s.deleteRecipe)
+				r.Post("/schedules", s.createSchedule)
+				r.Patch("/schedules/{id}", s.patchSchedule)
+				r.Delete("/schedules/{id}", s.deleteSchedule)
+				r.Get("/users", s.listUsers)
+				r.Post("/users", s.createUser)
+				r.Patch("/users/{id}", s.patchUser)
+				r.Delete("/users/{id}", s.deleteUser)
+			})
+
+			// Superadmin: installation — tenants, farms, device claiming.
+			r.Group(func(r chi.Router) {
+				r.Use(s.allow(roleSuper))
+				r.Get("/tenants", s.listTenants)
+				r.Post("/tenants", s.createTenant)
+				r.Post("/farms", s.createFarm)
+				r.Patch("/farms/{id}", s.updateFarm)
+				r.Get("/devices", s.listDevices)
+				r.Post("/devices/{id}/assign", s.assign)
+				r.Get("/devices/{id}/server-state", s.serverState)
+			})
 		})
 	})
 	return r
@@ -128,6 +140,10 @@ func (s *Server) writeErr(w http.ResponseWriter, err error) {
 	case errors.As(err, &e):
 	case errors.Is(err, pgx.ErrNoRows):
 		e = model.Err(http.StatusNotFound, "not_found", "not found")
+	case pgCode(err) == "23505":
+		e = model.Err(http.StatusConflict, "conflict", "already exists")
+	case pgCode(err) == "23503", pgCode(err) == "23514":
+		e = model.Err(http.StatusBadRequest, "bad_request", "invalid reference or value")
 	default:
 		s.Log.Error("api", "err", err)
 		e = model.Err(http.StatusInternalServerError, "internal", "internal error")
@@ -177,31 +193,69 @@ func (s *Server) sessionUser(v string) (string, bool) {
 	}
 	user, expS, ok := strings.Cut(string(raw), "|")
 	exp, err := strconv.ParseInt(expS, 10, 64)
-	if !ok || err != nil || time.Now().Unix() > exp || !eq(user, s.Auth.User) {
+	if !ok || err != nil || time.Now().Unix() > exp {
 		return "", false
 	}
 	return user, true
 }
 
+const (
+	roleSuper  = "superadmin"
+	roleAdmin  = "admin"
+	roleMember = "member"
+)
+
+// principal is the logged-in user, loaded from the DB on every request so a deleted user is out at once.
+type principal = store.GetPrincipalRow
+
+type ctxKey struct{}
+
+func who(ctx context.Context) principal {
+	p, _ := ctx.Value(ctxKey{}).(principal)
+	return p
+}
+
+// inFarm hides other tenants' farms as 404 so their existence does not leak.
+func inFarm(ctx context.Context, farmID int64) error {
+	if p := who(ctx); p.Role == roleSuper || slices.Contains(p.FarmIds, farmID) {
+		return nil
+	}
+	return model.Err(http.StatusNotFound, "not_found", "not found")
+}
+
 func (s *Server) requireAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		token, isBearer := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if !isBearer && strings.HasSuffix(r.URL.Path, "/ws") {
-			token = r.URL.Query().Get("token") // browsers can't set headers on WS upgrades
-		}
-		if token != "" && s.Auth.Token != "" && eq(token, s.Auth.Token) {
-			next.ServeHTTP(w, r)
-			return
-		}
 		if c, err := r.Cookie(cookieName); err == nil {
-			if _, ok := s.sessionUser(c.Value); ok {
-				next.ServeHTTP(w, r)
-				return
+			if user, ok := s.sessionUser(c.Value); ok {
+				p, err := s.Q.GetPrincipal(r.Context(), user)
+				if err == nil {
+					next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, p)))
+					return
+				}
+				if !errors.Is(err, pgx.ErrNoRows) {
+					s.writeErr(w, err)
+					return
+				}
 			}
 		}
 		s.writeErr(w, model.Err(http.StatusUnauthorized, "unauthorized", "login required"))
 	})
 }
+
+func (s *Server) allow(roles ...string) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if !slices.Contains(roles, who(r.Context()).Role) {
+				s.writeErr(w, model.Err(http.StatusForbidden, "forbidden", "not allowed for your role"))
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+// dummyHash keeps a login for an unknown user as slow as one with a wrong password.
+var dummyHash, _ = bcrypt.GenerateFromPassword([]byte("no such user"), bcrypt.DefaultCost)
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	var req struct{ Username, Password string }
@@ -209,15 +263,23 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, err)
 		return
 	}
-	userOK, passOK := eq(req.Username, s.Auth.User), eq(req.Password, s.Auth.Pass)
-	if !userOK || !passOK || s.Auth.Pass == "" {
+	p, err := s.Q.GetPrincipal(r.Context(), req.Username)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		s.writeErr(w, err)
+		return
+	}
+	hash := dummyHash
+	if err == nil {
+		hash = []byte(p.PasswordHash)
+	}
+	if bcrypt.CompareHashAndPassword(hash, []byte(req.Password)) != nil || err != nil {
 		s.writeErr(w, model.Err(http.StatusUnauthorized, "unauthorized", "invalid username or password"))
 		return
 	}
 	exp := time.Now().Add(sessionTTL)
-	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: s.sessionValue(s.Auth.User, exp), Path: "/",
+	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: s.sessionValue(p.Username, exp), Path: "/",
 		Expires: exp, MaxAge: int(sessionTTL.Seconds()), HttpOnly: true, SameSite: http.SameSiteLaxMode})
-	writeJSON(w, http.StatusOK, map[string]string{"username": s.Auth.User})
+	s.me(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, p)))
 }
 
 func (s *Server) logout(w http.ResponseWriter, _ *http.Request) {
@@ -225,6 +287,23 @@ func (s *Server) logout(w http.ResponseWriter, _ *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (s *Server) me(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]string{"username": s.Auth.User})
+func (s *Server) me(w http.ResponseWriter, r *http.Request) {
+	p := who(r.Context())
+	var tenant any
+	if p.TenantID != nil {
+		tenant = map[string]any{"id": *p.TenantID, "name": p.TenantName}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"id": p.ID, "username": p.Username, "role": p.Role, "tenant": tenant})
+}
+
+// ws scopes the live stream to the user's farms (nil = superadmin, everything).
+func (s *Server) ws(w http.ResponseWriter, r *http.Request) {
+	var farms map[int64]bool
+	if p := who(r.Context()); p.Role != roleSuper {
+		farms = map[int64]bool{}
+		for _, id := range p.FarmIds {
+			farms[id] = true
+		}
+	}
+	s.Hub.Serve(w, r, farms)
 }

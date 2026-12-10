@@ -14,6 +14,7 @@ UPDATE farms
 SET name                 = COALESCE(sqlc.narg(name), name),
     address              = COALESCE(sqlc.narg(address), address),
     max_concurrent_pumps = COALESCE(sqlc.narg(max_concurrent_pumps), max_concurrent_pumps),
-    timezone             = COALESCE(sqlc.narg(timezone), timezone)
+    timezone             = COALESCE(sqlc.narg(timezone), timezone),
+    tenant_id            = COALESCE(sqlc.narg(tenant_id), tenant_id)
 WHERE id = sqlc.arg(id)
 RETURNING *;

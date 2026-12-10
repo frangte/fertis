@@ -59,6 +59,7 @@ func (s *Server) listJobs(w http.ResponseWriter, r *http.Request) {
 		limit = 200
 	}
 	p.Lim = int32(limit)
+	p.TenantID = who(r.Context()).TenantID
 	rows, err := s.Q.ListJobs(r.Context(), p)
 	if err != nil {
 		s.writeErr(w, err)
@@ -79,6 +80,9 @@ type jobStep struct {
 func (s *Server) getJob(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	v, err := s.Q.GetJobView(ctx, chi.URLParam(r, "id"))
+	if err == nil {
+		err = inFarm(ctx, v.FarmID)
+	}
 	if err != nil {
 		s.writeErr(w, err)
 		return
@@ -142,6 +146,7 @@ func (s *Server) listAlarms(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, err)
 		return
 	}
+	p.TenantID = who(r.Context()).TenantID
 	rows, err := s.Q.ListAlarms(r.Context(), p)
 	if err != nil {
 		s.writeErr(w, err)
@@ -167,7 +172,7 @@ func (s *Server) ackAlarm(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, badReq("note too long"))
 		return
 	}
-	a, err := s.Alerts.Ack(r.Context(), id, req.Note)
+	a, err := s.Alerts.Ack(r.Context(), id, req.Note, who(r.Context()).TenantID)
 	if err != nil {
 		s.writeErr(w, err)
 		return

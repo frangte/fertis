@@ -1,6 +1,6 @@
 import type {
-  Alarm, Cluster, Command, CommandResult, Device, Farm, Items, Job, JobDetail, LiveState, Overview, Preview, Recipe,
-  Schedule, TelemetryPoint,
+  Alarm, Cluster, Command, CommandResult, Device, Farm, Items, Job, JobDetail, LiveState, Me, Overview, Preview, Recipe,
+  Role, Schedule, TelemetryPoint, Tenant, User,
 } from './types'
 
 /** Error body from docs/api.md: {"error":{"code","message"}} */
@@ -21,7 +21,7 @@ async function req<T>(method: string, path: string, body?: unknown): Promise<T> 
   try { json = text ? JSON.parse(text) : undefined } catch { json = undefined }
   if (!res.ok) {
     const e = json?.error
-    const byStatus: Record<number, string> = { 400: 'bad_request', 401: 'unauthorized', 404: 'not_found', 409: 'conflict', 504: 'timeout' }
+    const byStatus: Record<number, string> = { 400: 'bad_request', 401: 'unauthorized', 403: 'forbidden', 404: 'not_found', 409: 'conflict', 504: 'timeout' }
     throw new ApiError(res.status, e?.code ?? byStatus[res.status] ?? 'internal', e?.message ?? (text || res.statusText))
   }
   return json as T
@@ -43,9 +43,16 @@ export type ConfigPatch = {
 }
 
 export const api = {
-  login: (username: string, password: string) => req<{ username: string }>('POST', '/auth/login', { username, password }),
+  login: (username: string, password: string) => req<Me>('POST', '/auth/login', { username, password }),
   logout: () => req<void>('POST', '/auth/logout'),
-  me: () => req<{ username: string }>('GET', '/me'),
+  me: () => req<Me>('GET', '/me'),
+
+  tenants: () => req<Items<Tenant>>('GET', '/tenants'),
+  createTenant: (name: string) => req<Tenant>('POST', '/tenants', { name }),
+  users: () => req<Items<User>>('GET', '/users'),
+  createUser: (u: { username: string; password: string; role: Role; tenant_id: number | null }) => req<User>('POST', '/users', u),
+  setPassword: (id: number, password: string) => req<void>('PATCH', `/users/${id}`, { password }),
+  deleteUser: (id: number) => req<void>('DELETE', `/users/${id}`),
 
   farms: () => req<Items<Farm>>('GET', '/farms'),
   createFarm: (f: Partial<Farm>) => req<Farm>('POST', '/farms', f),

@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
+	"golang.org/x/crypto/bcrypt"
 
 	"ferti/internal/server/alert"
 	"ferti/internal/server/api"
@@ -39,6 +40,13 @@ import (
 
 func main() {
 	loadDotEnv(".env")
+	if len(os.Args) > 1 && os.Args[1] == "setuser" {
+		if err := setUser(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, "setuser:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	migrate := flag.Bool("migrate", true, "apply embedded goose migrations at startup")
 	flag.Parse()
 
@@ -61,7 +69,7 @@ func env(key, def string) string {
 }
 
 func run(log *slog.Logger, migrate bool) error {
-	required := []string{"DATABASE_URL", "MQTT_URL", "MQTT_SUPERUSER", "MQTT_SUPERPASS", "EMQX_HOOK_SECRET", "FERTI_CLAIM_KEY", "ADMIN_USER", "ADMIN_PASS"}
+	required := []string{"DATABASE_URL", "MQTT_URL", "MQTT_SUPERUSER", "MQTT_SUPERPASS", "EMQX_HOOK_SECRET", "FERTI_CLAIM_KEY"}
 	for _, k := range required {
 		if os.Getenv(k) == "" {
 			return fmt.Errorf("missing env %s (see .env.example)", k)
@@ -110,11 +118,11 @@ func run(log *slog.Logger, migrate bool) error {
 
 	secret := []byte(os.Getenv("SESSION_SECRET"))
 	if len(secret) == 0 {
-		sum := sha256.Sum256([]byte(os.Getenv("ADMIN_PASS") + "|" + os.Getenv("EMQX_HOOK_SECRET") + "|session"))
+		sum := sha256.Sum256([]byte(os.Getenv("EMQX_HOOK_SECRET") + "|session"))
 		secret = sum[:]
 	}
 	srv := &api.Server{
-		Auth: api.Auth{User: os.Getenv("ADMIN_USER"), Pass: os.Getenv("ADMIN_PASS"), Token: os.Getenv("ADMIN_TOKEN"), SessionSecret: secret},
+		Auth: api.Auth{SessionSecret: secret},
 		Pool: pool, Q: q, Live: lv, Hub: hub, Bus: bus, Syncer: syncer, Sched: sched, Alerts: alerts, Log: log,
 		Prov: &provision.Service{Pool: pool, Q: q, Live: lv, Hub: hub, Syncer: syncer,
 			ClaimKey: os.Getenv("FERTI_CLAIM_KEY"), MQTTPublicURL: env("MQTT_PUBLIC_URL", os.Getenv("MQTT_URL")), Log: log},
@@ -161,6 +169,40 @@ func run(log *slog.Logger, migrate bool) error {
 	<-ingDone
 	wcancel() // writer drains and flushes after ingest stopped
 	wg.Wait()
+	return nil
+}
+
+// setUser creates a user or resets its password (read from stdin). It bootstraps the first
+// superadmin: `echo "$PASS" | server setuser -username root`. The server must have migrated the DB.
+func setUser(args []string) error {
+	fs := flag.NewFlagSet("setuser", flag.ExitOnError)
+	username := fs.String("username", "", "login name")
+	role := fs.String("role", "superadmin", "superadmin | admin | member")
+	tenant := fs.Int64("tenant", 0, "tenant id (admin and member only)")
+	_ = fs.Parse(args)
+	pass, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+	pass = strings.TrimRight(pass, "\r\n")
+	if *username == "" || len(pass) < 8 || len(pass) > 72 {
+		return errors.New("need -username and a password of 8..72 chars on stdin")
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(pass), bcrypt.DefaultCost)
+	if err != nil {
+		return err
+	}
+	var tid *int64
+	if *tenant > 0 {
+		tid = tenant
+	}
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, os.Getenv("DATABASE_URL"))
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	if err := store.New(pool).UpsertUser(ctx, store.UpsertUserParams{Username: *username, PasswordHash: string(hash), Role: *role, TenantID: tid}); err != nil {
+		return err
+	}
+	fmt.Printf("user %q (%s) saved\n", *username, *role)
 	return nil
 }
 

@@ -10,12 +10,14 @@ import { activeZone, useClusterSeries, useSeedLive } from '../live/hooks'
 import { Sparkline } from '../components/Sparkline'
 import { Dialog } from '../components/Dialog'
 import { FarmSelect, useFarm } from '../components/FarmSelect'
+import { useMe } from '../components/useMe'
 import { ms, num } from '../format'
 
 export function Overview() {
   const { t } = useTranslation()
   const { farms, list, farm, setFarmId } = useFarm()
   const [farmDialog, setFarmDialog] = useState<'create' | 'edit' | null>(null)
+  const { isSuper } = useMe()
 
   useSubscription(farm ? { farm_id: farm.id } : null)
 
@@ -23,13 +25,13 @@ export function Overview() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end gap-2">
         <FarmSelect />
-        {farm && <button className="btn-ghost" onClick={() => setFarmDialog('edit')}>{t('farm.edit')}</button>}
-        <button className="btn-primary" onClick={() => setFarmDialog('create')}>{t('farm.create')}</button>
+        {isSuper && farm && <button className="btn-ghost" onClick={() => setFarmDialog('edit')}>{t('farm.edit')}</button>}
+        {isSuper && <button className="btn-primary" onClick={() => setFarmDialog('create')}>{t('farm.create')}</button>}
       </div>
 
-      {farms.isSuccess && list.length === 0 && <p className="card text-slate-500">{t('farm.empty')}</p>}
+      {farms.isSuccess && list.length === 0 && <p className="card text-slate-500">{t(isSuper ? 'farm.empty' : 'farm.emptyTenant')}</p>}
       {farm && <ClusterGrid farmId={farm.id} />}
-      <Pending farms={list} defaultFarmId={farm?.id} />
+      {isSuper && <Pending farms={list} defaultFarmId={farm?.id} />}
 
       <FarmDialog mode={farmDialog} farm={farmDialog === 'edit' ? farm : undefined}
         onClose={() => setFarmDialog(null)} onSaved={(f) => setFarmId(f.id)} />
@@ -169,7 +171,7 @@ function AssignDialog({ device, farms, defaultFarmId, onClose }: { device: Devic
         <div>
           <label className="label" htmlFor="af">{t('farm.select')}</label>
           <select id="af" className="input" value={farmId} onChange={(e) => setFarmId(Number(e.target.value))}>
-            {farms.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+            {farms.map((f) => <option key={f.id} value={f.id}>{f.name}{f.tenant_id ? '' : ` · ${t('farm.unassigned')}`}</option>)}
           </select>
         </div>
         <div>
@@ -199,17 +201,20 @@ function FarmDialog({ mode, farm, onClose, onSaved }: { mode: 'create' | 'edit' 
   const [name, setName] = useState('')
   const [address, setAddress] = useState('')
   const [pumps, setPumps] = useState(2)
+  const [tenantId, setTenantId] = useState('')
+  const tenants = useQuery({ queryKey: ['tenants'], queryFn: api.tenants, enabled: !!mode })
 
   useEffect(() => {
     if (!mode) return
     setName(farm?.name ?? '')
     setAddress(farm?.address ?? '')
     setPumps(farm?.max_concurrent_pumps ?? 2)
+    setTenantId(farm?.tenant_id ? String(farm.tenant_id) : '')
   }, [mode, farm])
 
   const m = useMutation({
     mutationFn: () => {
-      const body = { name: name.trim(), address: address.trim(), max_concurrent_pumps: pumps }
+      const body = { name: name.trim(), address: address.trim(), max_concurrent_pumps: pumps, tenant_id: tenantId ? Number(tenantId) : undefined }
       return farm ? api.updateFarm(farm.id, body) : api.createFarm(body)
     },
     onSuccess: (f) => {
@@ -238,6 +243,13 @@ function FarmDialog({ mode, farm, onClose, onSaved }: { mode: 'create' | 'edit' 
           <label className="label" htmlFor="fp">{t('farm.maxPumps')}</label>
           <input id="fp" className="input" type="number" min={1} max={100} required value={pumps}
             onChange={(e) => setPumps(Number(e.target.value))} />
+        </div>
+        <div>
+          <label className="label" htmlFor="ft">{t('admin.tenant')}</label>
+          <select id="ft" className="input" value={tenantId} onChange={(e) => setTenantId(e.target.value)}>
+            <option value="" disabled={!!farm?.tenant_id}>{t('admin.noTenant')}</option>
+            {tenants.data?.items.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+          </select>
         </div>
         {m.isError && <p role="alert" className="text-sm text-red-600">{t('common.error', { msg: m.error.message })}</p>}
         <div className="flex justify-end gap-2 pt-2">

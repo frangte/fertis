@@ -25,7 +25,7 @@ type schedFields struct {
 func (s *Server) resolveSchedule(ctx context.Context, sc *model.Schedule) (schedFields, error) {
 	var f schedFields
 	c, err := s.Q.GetCluster(ctx, sc.ClusterID)
-	if errors.Is(err, pgx.ErrNoRows) {
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && inFarm(ctx, c.FarmID) != nil) {
 		return f, badReq("cluster not found")
 	} else if err != nil {
 		return f, err
@@ -96,7 +96,7 @@ func (s *Server) listSchedules(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, err)
 		return
 	}
-	rows, err := s.Q.ListSchedules(r.Context(), store.ListSchedulesParams{ClusterID: cluster, FarmID: farm})
+	rows, err := s.Q.ListSchedules(r.Context(), store.ListSchedulesParams{ClusterID: cluster, FarmID: farm, TenantID: who(r.Context()).TenantID})
 	if err != nil {
 		s.writeErr(w, err)
 		return
@@ -108,13 +108,25 @@ func (s *Server) listSchedules(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-func (s *Server) getSchedule(w http.ResponseWriter, r *http.Request) {
+// scheduleParam loads the schedule from the URL; other tenants' schedules are 404.
+func (s *Server) scheduleParam(r *http.Request) (store.Schedule, error) {
 	id, err := idParam(r)
 	if err != nil {
-		s.writeErr(w, err)
-		return
+		return store.Schedule{}, err
 	}
 	sc, err := s.Q.GetSchedule(r.Context(), id)
+	if err != nil {
+		return sc, err
+	}
+	c, err := s.Q.GetCluster(r.Context(), sc.ClusterID)
+	if err != nil {
+		return sc, err
+	}
+	return sc, inFarm(r.Context(), c.FarmID)
+}
+
+func (s *Server) getSchedule(w http.ResponseWriter, r *http.Request) {
+	sc, err := s.scheduleParam(r)
 	if err != nil {
 		s.writeErr(w, err)
 		return
@@ -144,12 +156,8 @@ func (s *Server) createSchedule(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) patchSchedule(w http.ResponseWriter, r *http.Request) {
-	id, err := idParam(r)
-	if err != nil {
-		s.writeErr(w, err)
-		return
-	}
-	cur, err := s.Q.GetSchedule(r.Context(), id)
+	cur, err := s.scheduleParam(r)
+	id := cur.ID
 	if err != nil {
 		s.writeErr(w, err)
 		return
@@ -176,12 +184,12 @@ func (s *Server) patchSchedule(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) deleteSchedule(w http.ResponseWriter, r *http.Request) {
-	id, err := idParam(r)
+	cur, err := s.scheduleParam(r)
 	if err != nil {
 		s.writeErr(w, err)
 		return
 	}
-	n, err := s.Q.DeleteSchedule(r.Context(), id)
+	n, err := s.Q.DeleteSchedule(r.Context(), cur.ID)
 	if err != nil {
 		s.writeErr(w, err)
 		return
@@ -198,6 +206,10 @@ func (s *Server) previewSchedules(w http.ResponseWriter, r *http.Request) {
 	farm, err := queryID(r, "farm_id")
 	if err != nil || farm == nil {
 		s.writeErr(w, badReq("farm_id required"))
+		return
+	}
+	if err := inFarm(r.Context(), *farm); err != nil {
+		s.writeErr(w, err)
 		return
 	}
 	from := time.Now()

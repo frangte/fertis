@@ -367,8 +367,9 @@ WHERE ($1::bigint IS NULL OR j.cluster_id = $1)
   AND ($4::timestamptz IS NULL OR j.start_at >= $4)
   AND ($5::timestamptz IS NULL OR j.start_at <= $5)
   AND ($6::bigint IS NULL OR j.cluster_id IN (SELECT id FROM clusters WHERE farm_id = $6))
+  AND ($7::bigint IS NULL OR j.cluster_id IN (SELECT c.id FROM clusters c JOIN farms f ON f.id = c.farm_id WHERE f.tenant_id = $7))
 ORDER BY j.start_at DESC
-LIMIT $7
+LIMIT $8
 `
 
 type ListJobsParams struct {
@@ -378,6 +379,7 @@ type ListJobsParams struct {
 	FromTs       *time.Time `json:"from_ts"`
 	ToTs         *time.Time `json:"to_ts"`
 	FarmID       *int64     `json:"farm_id"`
+	TenantID     *int64     `json:"tenant_id"`
 	Lim          int32      `json:"lim"`
 }
 
@@ -394,6 +396,7 @@ func (q *Queries) ListJobs(ctx context.Context, arg ListJobsParams) ([]ListJobsR
 		arg.FromTs,
 		arg.ToTs,
 		arg.FarmID,
+		arg.TenantID,
 		arg.Lim,
 	)
 	if err != nil {

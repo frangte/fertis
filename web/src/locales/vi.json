@@ -10,7 +10,8 @@
     "jobs": "Lịch sử job",
     "alarms": "Cảnh báo",
     "logout": "Đăng xuất",
-    "clusterDetail": "Chi tiết cụm"
+    "clusterDetail": "Chi tiết cụm",
+    "admin": "Quản trị"
   },
   "ws": {
     "open": "Trực tuyến",
@@ -47,7 +48,9 @@
     "name": "Tên trang trại",
     "address": "Địa chỉ",
     "maxPumps": "Số bơm chạy đồng thời tối đa",
-    "empty": "Chưa có trang trại nào. Hãy tạo trang trại đầu tiên."
+    "empty": "Chưa có trang trại nào. Hãy tạo trang trại đầu tiên.",
+    "emptyTenant": "Nhà vườn của bạn chưa được giao trang trại nào. Liên hệ quản trị Ferti.",
+    "unassigned": "chưa giao nhà vườn"
   },
   "overview": {
     "clusters": "Các cụm",
@@ -387,6 +390,30 @@
     "conflict": "Xung đột dữ liệu",
     "device_offline": "Thiết bị đang ngoại tuyến",
     "timeout": "Quá thời gian chờ",
-    "internal": "Lỗi máy chủ"
+    "internal": "Lỗi máy chủ",
+    "forbidden": "Bạn không có quyền làm việc này"
+  },
+  "admin": {
+    "tenants": "Nhà vườn",
+    "tenantsHint": "Giao trang trại cho nhà vườn ở nút \"Sửa trang trại\" trên trang Tổng quan.",
+    "tenant": "Nhà vườn",
+    "noTenant": "— Chưa giao —",
+    "pickTenant": "Chọn nhà vườn",
+    "tenantName": "Tên nhà vườn",
+    "addTenant": "Thêm nhà vườn",
+    "noTenants": "Chưa có nhà vườn nào.",
+    "noFarms": "Chưa có trang trại",
+    "users": "Tài khoản",
+    "addUser": "Thêm tài khoản",
+    "role": "Vai trò",
+    "roles": {
+      "superadmin": "Quản trị hệ thống",
+      "admin": "Quản lý nhà vườn",
+      "member": "Thành viên (chỉ xem)"
+    },
+    "setPassword": "Đổi mật khẩu",
+    "setPasswordFor": "Đổi mật khẩu — {{name}}",
+    "newPassword": "Mật khẩu mới (≥ 8 ký tự)",
+    "deleteConfirm": "Xóa tài khoản {{name}}?"
   }
 }

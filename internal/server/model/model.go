@@ -34,10 +34,11 @@ type Farm struct {
 	Address            string `json:"address"`
 	MaxConcurrentPumps int    `json:"max_concurrent_pumps"`
 	Timezone           string `json:"timezone"`
+	TenantID           *int64 `json:"tenant_id"`
 }
 
 func FarmFrom(f store.Farm) Farm {
-	return Farm{ID: f.ID, Name: f.Name, Address: f.Address, MaxConcurrentPumps: int(f.MaxConcurrentPumps), Timezone: f.Timezone}
+	return Farm{ID: f.ID, Name: f.Name, Address: f.Address, MaxConcurrentPumps: int(f.MaxConcurrentPumps), Timezone: f.Timezone, TenantID: f.TenantID}
 }
 
 type Greenhouse struct {

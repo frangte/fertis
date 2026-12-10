@@ -20,7 +20,10 @@ WHERE device_id = $1 AND latched AND cleared_at IS NULL
 RETURNING *;
 
 -- name: AckAlarm :one
-UPDATE alarms SET acked_at = now(), ack_note = $2 WHERE id = $1 RETURNING *;
+UPDATE alarms SET acked_at = now(), ack_note = sqlc.arg(ack_note)
+WHERE alarms.id = sqlc.arg(id)
+  AND (sqlc.narg(tenant_id)::bigint IS NULL OR alarms.cluster_id IN (SELECT c.id FROM clusters c JOIN farms f ON f.id = c.farm_id WHERE f.tenant_id = sqlc.narg(tenant_id)))
+RETURNING *;
 
 -- name: ListAlarms :many
 SELECT * FROM alarms
@@ -29,6 +32,7 @@ WHERE (sqlc.narg(state)::text IS NULL
        OR (sqlc.narg(state)::text = 'closed' AND cleared_at IS NOT NULL AND acked_at IS NOT NULL))
   AND (sqlc.narg(severity)::text IS NULL OR severity = sqlc.narg(severity)::text)
   AND (sqlc.narg(cluster_id)::bigint IS NULL OR cluster_id = sqlc.narg(cluster_id)::bigint)
+  AND (sqlc.narg(tenant_id)::bigint IS NULL OR cluster_id IN (SELECT c.id FROM clusters c JOIN farms f ON f.id = c.farm_id WHERE f.tenant_id = sqlc.narg(tenant_id)))
 ORDER BY raised_at DESC
 LIMIT 500;
 
