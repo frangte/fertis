@@ -47,7 +47,6 @@
     "edit": "Sửa trang trại",
     "name": "Tên trang trại",
     "address": "Địa chỉ",
-    "maxPumps": "Số bơm chạy đồng thời tối đa",
     "empty": "Chưa có trang trại nào. Hãy tạo trang trại đầu tiên.",
     "emptyTenant": "Nhà vườn của bạn chưa được giao trang trại nào. Liên hệ quản trị Ferti.",
     "unassigned": "chưa giao nhà vườn"
@@ -322,7 +321,6 @@
     "previewEmpty": "Không có job nào trong 48 giờ tới.",
     "synced": "đã đồng bộ",
     "warnings": "Cảnh báo lịch",
-    "shifted": "{{who}}: dời {{from}} → {{to}} do giới hạn {{n}} bơm chạy đồng thời",
     "overlap": "{{who}}: trùng giờ {{at}}{{detail}}",
     "shiftedShort": "dời từ {{from}}"
   },

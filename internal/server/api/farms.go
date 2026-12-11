@@ -11,11 +11,10 @@ import (
 )
 
 type farmBody struct {
-	Name               *string `json:"name"`
-	Address            *string `json:"address"`
-	MaxConcurrentPumps *int32  `json:"max_concurrent_pumps"`
-	Timezone           *string `json:"timezone"`
-	TenantID           *int64  `json:"tenant_id"`
+	Name     *string `json:"name"`
+	Address  *string `json:"address"`
+	Timezone *string `json:"timezone"`
+	TenantID *int64  `json:"tenant_id"`
 }
 
 func (b *farmBody) validate() error {
@@ -24,9 +23,6 @@ func (b *farmBody) validate() error {
 		if *b.Name = strings.TrimSpace(*b.Name); *b.Name == "" || len(*b.Name) > 120 {
 			return bad("name required (≤ 120 chars)")
 		}
-	}
-	if b.MaxConcurrentPumps != nil && (*b.MaxConcurrentPumps < 1 || *b.MaxConcurrentPumps > 100) {
-		return bad("max_concurrent_pumps must be 1..100")
 	}
 	if b.Timezone != nil {
 		if _, err := time.LoadLocation(*b.Timezone); err != nil || *b.Timezone == "" {
@@ -67,12 +63,9 @@ func (s *Server) createFarm(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, err)
 		return
 	}
-	p := store.CreateFarmParams{Name: *b.Name, MaxConcurrentPumps: 2, Timezone: "Asia/Ho_Chi_Minh"}
+	p := store.CreateFarmParams{Name: *b.Name, Timezone: "Asia/Ho_Chi_Minh"}
 	if b.Address != nil {
 		p.Address = *b.Address
-	}
-	if b.MaxConcurrentPumps != nil {
-		p.MaxConcurrentPumps = *b.MaxConcurrentPumps
 	}
 	if b.Timezone != nil {
 		p.Timezone = *b.Timezone
@@ -101,7 +94,7 @@ func (s *Server) updateFarm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f, err := s.Q.UpdateFarm(r.Context(), store.UpdateFarmParams{ID: id, Name: b.Name, Address: b.Address,
-		MaxConcurrentPumps: b.MaxConcurrentPumps, Timezone: b.Timezone, TenantID: b.TenantID})
+		Timezone: b.Timezone, TenantID: b.TenantID})
 	if err != nil {
 		s.writeErr(w, err)
 		return

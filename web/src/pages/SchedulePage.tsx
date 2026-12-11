@@ -89,14 +89,14 @@ export function SchedulePage() {
         )}
       </section>
 
-      {fid && <PreviewSection farmId={fid} clusters={clusters} recipeById={recipeById} maxPumps={farm!.max_concurrent_pumps} />}
+      {fid && <PreviewSection farmId={fid} clusters={clusters} recipeById={recipeById} />}
 
       <ScheduleDialog schedule={editing} clusters={clusters} recipes={recipes.data?.items ?? []} onClose={() => setEditing(null)} />
     </div>
   )
 }
 
-function PreviewSection({ farmId, clusters, recipeById, maxPumps }: { farmId: number; clusters: Cluster[]; recipeById: Map<number, Recipe>; maxPumps: number }) {
+function PreviewSection({ farmId, clusters, recipeById }: { farmId: number; clusters: Cluster[]; recipeById: Map<number, Recipe> }) {
   const { t } = useTranslation()
   const q = useQuery({ queryKey: ['preview', farmId], queryFn: () => api.preview(farmId), refetchInterval: 60_000 })
   const items = useMemo(() => [...(q.data?.items ?? [])].sort((a, b) => a.start_at.localeCompare(b.start_at)), [q.data])
@@ -116,7 +116,7 @@ function PreviewSection({ farmId, clusters, recipeById, maxPumps }: { farmId: nu
           <ul className="list-disc space-y-0.5 pl-5 text-sm text-amber-900">
             {q.data.warnings.map((w, i) => {
               const j = byId.get(w.job_id)
-              const txt = warningText(w, j, j ? who(j.cluster_id, j.greenhouse_no) : '', maxPumps, dayHm)
+              const txt = warningText(w, j, j ? who(j.cluster_id, j.greenhouse_no) : '', dayHm)
               return <li key={i}>{'raw' in txt ? txt.raw : t(txt.key, txt.params)}</li>
             })}
           </ul>

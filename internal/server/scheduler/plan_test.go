@@ -29,36 +29,25 @@ func TestPlanTable(t *testing.T) {
 	at := func(h, m, s int) time.Time { return time.Date(2026, 12, 10, h, m, s, 0, hcm) }
 	cases := []struct {
 		name   string
-		max    int
 		defs   []Def
 		fixed  []Busy
 		starts []time.Time // first-day placements, in plan order
 		confl  []string
 	}{
 		{
-			name:   "limit 2 across 3 clusters shifts the third",
-			max:    2,
+			name:   "different clusters run at the same time",
 			defs:   []Def{def(1, 1, 1, six, dur), def(2, 2, 1, six, dur), def(3, 3, 1, six, dur)},
-			starts: []time.Time{at(6, 0, 0), at(6, 0, 0), at(6, 1, 53)},
-			confl:  []string{"", "", ConflictPumpLimit},
+			starts: []time.Time{at(6, 0, 0), at(6, 0, 0), at(6, 0, 0)},
+			confl:  []string{"", "", ""},
 		},
 		{
-			name:   "same cluster is serialized even under the pump limit",
-			max:    5,
-			defs:   []Def{def(1, 1, 1, six, dur), def(2, 1, 2, six, dur)},
-			starts: []time.Time{at(6, 0, 0), at(6, 1, 53)},
-			confl:  []string{"", ConflictCluster},
-		},
-		{
-			name:   "limit 1 chains three jobs",
-			max:    1,
-			defs:   []Def{def(1, 1, 1, six, dur), def(2, 2, 1, six, dur), def(3, 3, 1, six, dur)},
+			name:   "same cluster is serialized",
+			defs:   []Def{def(1, 1, 1, six, dur), def(2, 1, 2, six, dur), def(3, 1, 3, six, dur)},
 			starts: []time.Time{at(6, 0, 0), at(6, 1, 53), at(6, 3, 46)},
-			confl:  []string{"", ConflictPumpLimit, ConflictPumpLimit},
+			confl:  []string{"", ConflictCluster, ConflictCluster},
 		},
 		{
 			name:   "a running job on the cluster pushes its occurrence back",
-			max:    2,
 			defs:   []Def{def(1, 1, 1, six, dur)},
 			fixed:  []Busy{{JobID: "manual", ClusterID: 1, Start: at(5, 59, 0), End: at(6, 0, 30).Add(400 * time.Millisecond)}},
 			starts: []time.Time{at(6, 0, 31)},
@@ -66,8 +55,7 @@ func TestPlanTable(t *testing.T) {
 		},
 		{
 			name:   "a job ending exactly at the planned time does not overlap",
-			max:    1,
-			defs:   []Def{def(1, 2, 1, six, dur)},
+			defs:   []Def{def(1, 1, 1, six, dur)},
 			fixed:  []Busy{{JobID: "x", ClusterID: 1, Start: at(5, 50, 0), End: at(6, 0, 0)}},
 			starts: []time.Time{at(6, 0, 0)},
 			confl:  []string{""},
@@ -75,7 +63,7 @@ func TestPlanTable(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			in := Input{From: now, To: now.Add(48 * time.Hour), Loc: hcm, MaxPumps: c.max, Defs: c.defs, Fixed: c.fixed}
+			in := Input{From: now, To: now.Add(48 * time.Hour), Loc: hcm, Defs: c.defs, Fixed: c.fixed}
 			got := Plan(in)
 			if len(got) != 2*len(c.defs) {
 				t.Fatalf("want %d placements over 48 h, got %d", 2*len(c.defs), len(got))
@@ -126,8 +114,8 @@ func TestOccurrencesTimezoneDaysValidity(t *testing.T) {
 func TestRegenerationKeepsIDs(t *testing.T) {
 	now := time.Date(2026, 12, 10, 5, 0, 0, 0, hcm)
 	defs := []Def{def(1, 1, 1, 6*time.Hour, time.Minute), def(2, 2, 1, 18*time.Hour, time.Minute)}
-	a := Plan(Input{From: now, To: now.Add(48 * time.Hour), Loc: hcm, MaxPumps: 2, Defs: defs})
-	b := Plan(Input{From: now.Add(30 * time.Minute), To: now.Add(48*time.Hour + 30*time.Minute), Loc: hcm, MaxPumps: 2, Defs: defs})
+	a := Plan(Input{From: now, To: now.Add(48 * time.Hour), Loc: hcm, Defs: defs})
+	b := Plan(Input{From: now.Add(30 * time.Minute), To: now.Add(48*time.Hour + 30*time.Minute), Loc: hcm, Defs: defs})
 	ids := map[string]time.Time{}
 	for _, p := range a {
 		ids[p.JobID] = p.Start

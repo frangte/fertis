@@ -280,7 +280,7 @@ Kịch bản chỉ thay đổi môi trường và lỗi; job được khởi ch�
 
 ### 9.2 Bảng dữ liệu (`goose` migrations, truy vấn bằng `sqlc`)
 
-- `farms(id, name, address, max_concurrent_pumps default 2)`
+- `farms(id, name, address)`
 - `devices(id pk text, claim_state, model, fw_version, mqtt_password_hash, first_seen, last_seen, online)`
 - `clusters(id, farm_id, device_id unique, name, config_version, config jsonb, schedule_version)`
 - `greenhouses(id, cluster_id, no 1–5, name, enabled)`
@@ -314,7 +314,6 @@ Chính sách lưu: telemetry gốc 90 ngày; continuous aggregate theo phút gi�
 ### 9.5 Scheduler
 
 - Chạy mỗi phút và ngay khi lịch, công thức hoặc config đổi: sinh job cho 48 giờ tới.
-- Giới hạn `max_concurrent_pumps` theo trang trại: job vượt giới hạn bị dời sang sau khi job trước dự kiến kết thúc; lưu `planned_start_at` gốc; UI hiện cảnh báo dời giờ.
 - Mỗi cụm có tập job thay đổi → tăng `schedule_version`, gửi `sync_schedule`, chờ ack; job thành `synced`.
 - Quá giờ 5 phút chưa có event bắt đầu → `missed` + cảnh báo.
 - Event từ thiết bị cập nhật trạng thái job.
@@ -330,7 +329,7 @@ Mức: Khẩn, Cao, Trung bình, Thấp. Giai đoạn 1: lưu, đẩy WebSocket,
 ## 10. UI quản lý (React, tiếng Việt, dùng tốt trên điện thoại)
 
 1. **Đăng nhập.**
-2. **Tổng quan trang trại:** chọn trang trại; lưới thẻ cụm (online, chế độ, bước hiện tại, nhà màng đang châm, sparkline áp/EC/pH 15 phút, số cảnh báo mở, độ trễ dữ liệu); mục "Chờ gán" với hộp thoại gán thiết bị; tạo/sửa trang trại (tên, `max_concurrent_pumps`).
+2. **Tổng quan trang trại:** chọn trang trại; lưới thẻ cụm (online, chế độ, bước hiện tại, nhà màng đang châm, sparkline áp/EC/pH 15 phút, số cảnh báo mở, độ trễ dữ liệu); mục "Chờ gán" với hộp thoại gán thiết bị; tạo/sửa trang trại (tên, địa chỉ).
 3. **Chi tiết cụm:**
    - Sơ đồ 2D (SVG) giàn châm: bơm, 5 van nhà màng, 5 cặp thuốc, cảm biến, tô màu theo trạng thái thật.
    - Số đo realtime + biểu đồ 15 phút.
@@ -367,7 +366,7 @@ Trạng thái live lấy từ WebSocket (Zustand); dữ liệu lịch sử lấy
 2. Gán 3 thiết bị vào 1 trang trại → `set_config` có ack trong 2 s; UI 3D hiện tên nhà màng mới.
 3. Kéo slider áp trong simulator → biểu đồ trên UI quản lý cập nhật trong 1 s; panel so sánh báo xanh.
 4. Bấm "Chạy ngay" trên UI quản lý → mô hình 3D chạy đúng thứ tự: mở van nhà màng, bơm quay, áp lên, cặp thuốc mở, phao lưu lượng kế nhô lên, EC tăng, súc, tắt bơm, đóng van. Job `done` trong lịch sử, có biểu đồ.
-5. 3 cụm cùng lịch 06:00, giới hạn 2 bơm → cụm thứ ba bị dời giờ và UI báo rõ.
+5. (Đã bỏ: giới hạn số bơm chạy đồng thời chưa cần ở giai đoạn này.)
 6. Kịch bản quá áp → bơm tắt trong ≤ 1 s, cảnh báo Khẩn trên UI quản lý ≤ 2 s, cụm khóa đến khi reset.
 7. Mất mạng 60 s giữa job → job vẫn chạy xong; có mạng lại thì dữ liệu gửi bù, biểu đồ không có lỗ, không trùng `seq`.
 8. Mất điện giữa job → job `interrupted`, không tự chạy lại; relay đều OFF sau khởi động.

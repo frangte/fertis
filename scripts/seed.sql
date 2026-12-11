@@ -1,6 +1,6 @@
 -- make seed: one sample farm and three sample recipes (idempotent by name).
-INSERT INTO farms (name, address, max_concurrent_pumps)
-SELECT 'Trang trại mẫu', 'Đức Trọng, Lâm Đồng', 2
+INSERT INTO farms (name, address)
+SELECT 'Trang trại mẫu', 'Đức Trọng, Lâm Đồng'
 WHERE NOT EXISTS (SELECT 1 FROM farms WHERE name = 'Trang trại mẫu');
 
 INSERT INTO recipes (farm_id, name, dosing_pair, pre_s, dose_s, flush_s, ec_min, ec_max, ph_min, ph_max, stop_on_ec)

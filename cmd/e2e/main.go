@@ -464,7 +464,7 @@ func main() {
 	var farm struct {
 		ID int64 `json:"id"`
 	}
-	_, _ = api("POST", "/farms", map[string]any{"name": "E2E " + run, "max_concurrent_pumps": 2}, &farm)
+	_, _ = api("POST", "/farms", map[string]any{"name": "E2E " + run}, &farm)
 	bs := &backendStream{}
 	go bs.run(ctx, farm.ID)
 	clusters := make([]cluster, 3)
@@ -774,51 +774,6 @@ func main() {
 		}
 		ok := dosing && done && j.State == "done" && dup == 0 && replayed > 0 && maxGap <= 3*time.Second
 		report(7, ok, "job %s; buffer peaked at %d and drained; %d replayed points; %d duplicate seq; max gap in job %.1fs", j.State, maxBuf, replayed, dup, maxGap.Seconds())
-	}
-
-	// ---- 5: 3 clusters same time, limit 2 → third shifted, visible in the preview
-	if want(5) {
-		loc, _ := time.LoadLocation("Asia/Ho_Chi_Minh")
-		at := time.Now().In(loc).Add(20 * time.Minute)
-		hhmm := at.Format("15:04")
-		var schedIDs []int64
-		for _, c := range clusters {
-			var s struct {
-				ID int64 `json:"id"`
-			}
-			_, _ = api("POST", "/schedules", map[string]any{"cluster_id": c.ID, "greenhouse_id": c.Greenhouses[0].ID, "recipe_id": quick,
-				"start_time": hhmm, "days_of_week": []int{1, 2, 3, 4, 5, 6, 7}, "enabled": true}, &s)
-			schedIDs = append(schedIDs, s.ID)
-		}
-		var pv struct {
-			Items    []job `json:"items"`
-			Warnings []struct {
-				JobID string `json:"job_id"`
-				Kind  string `json:"kind"`
-			} `json:"warnings"`
-		}
-		_, _ = api("GET", fmt.Sprintf("/schedules/preview?farm_id=%d", farm.ID), nil, &pv)
-		ours := map[int64]bool{schedIDs[0]: true, schedIDs[1]: true, schedIDs[2]: true}
-		first, shifted := 0, 0
-		for _, j := range pv.Items {
-			if j.ScheduleID == nil || !ours[*j.ScheduleID] || j.PlannedStartAt.In(loc).Format("15:04") != hhmm || j.PlannedStartAt.Sub(at) > 12*time.Hour /* only the next occurrence */ {
-				continue
-			}
-			first++
-			if j.Shifted && j.StartAt.After(j.PlannedStartAt) {
-				shifted++
-			}
-		}
-		warn := 0
-		for _, w := range pv.Warnings {
-			if w.Kind == "shifted" {
-				warn++
-			}
-		}
-		for _, id := range schedIDs {
-			_, _ = api("DELETE", fmt.Sprintf("/schedules/%d", id), nil, nil)
-		}
-		report(5, first == 3 && shifted == 1 && warn >= 1, "%d jobs at %s, %d shifted by the 2-pump limit, %d 'shifted' warnings in the preview", first, hhmm, shifted, warn)
 	}
 
 	// ---- 10: kill the hub → another process takes over; the UI endpoint is back ≤ 5 s

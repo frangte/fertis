@@ -87,7 +87,7 @@ func TestHelloAndAssignDB(t *testing.T) {
 		ClaimKey: "k", MQTTPublicURL: "tcp://x:1883", Log: log}
 
 	id := fmt.Sprintf("test-prov-%d", time.Now().UnixNano())
-	farm, err := q.CreateFarm(ctx, store.CreateFarmParams{Name: "t", MaxConcurrentPumps: 2, Timezone: "Asia/Ho_Chi_Minh"})
+	farm, err := q.CreateFarm(ctx, store.CreateFarmParams{Name: "t", Timezone: "Asia/Ho_Chi_Minh"})
 	if err != nil {
 		t.Fatal(err)
 	}

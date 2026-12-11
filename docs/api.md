@@ -19,7 +19,7 @@ Times are RFC3339 strings, ids of farms/clusters/... are numbers, device and job
 ## Types
 
 ```ts
-type Farm = { id: number; name: string; address: string; max_concurrent_pumps: number; timezone: string }
+type Farm = { id: number; name: string; address: string; timezone: string }
 type Device = { id: string; claim_state: "pending"|"assigned"; model: string; fw_version: string; greenhouses: number;
                 first_seen: string; last_seen: string|null; online: boolean }
 type Greenhouse = { id: number; cluster_id: number; no: number; name: string; enabled: boolean }
@@ -70,7 +70,7 @@ type TelemetryPoint = { ts: string; seq: number|null /* null for bucketed */; pr
 | POST | `/devices/{id}/assign` | `{farm_id, cluster_name, greenhouse_names: string[]}` (1..N names, N = device greenhouses) | `Cluster`. Then sends `set_config` v1 and `sync_schedule`. |
 | GET | `/devices/{id}/server-state` | – | `ServerState` (below) |
 | GET | `/farms` | – | `{items: Farm[]}` |
-| POST | `/farms` | `{name, address?, max_concurrent_pumps?, timezone?}` | `201 Farm` |
+| POST | `/farms` | `{name, address?, timezone?}` | `201 Farm` |
 | PATCH | `/farms/{id}` | any subset of the Farm fields, plus `tenant_id` to hand the farm to a tenant | `Farm` |
 | GET | `/farms/{id}/overview` | – | `{farm: Farm, clusters: {cluster: Cluster, live: LiveState, open_alarms: number, active_greenhouse_no: number|null}[]}` |
 | GET | `/clusters/{id}` | – | `{cluster: Cluster, live: LiveState}` |

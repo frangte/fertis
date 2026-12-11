@@ -177,7 +177,7 @@ func (s *Scheduler) load(ctx context.Context, f store.Farm, from, to time.Time) 
 			fs.locked = append(fs.locked, model.JobFrom(j, r.GreenhouseNo))
 		}
 	}
-	fs.input = Input{From: from, To: to, Loc: loc, MaxPumps: int(f.MaxConcurrentPumps), Defs: defs, Fixed: fixed}
+	fs.input = Input{From: from, To: to, Loc: loc, Defs: defs, Fixed: fixed}
 	return fs, nil
 }
 
@@ -338,7 +338,7 @@ type PreviewJob struct {
 
 type Warning struct {
 	JobID   string `json:"job_id"`
-	Kind    string `json:"kind"` // shifted (pump limit) | overlap (same cluster)
+	Kind    string `json:"kind"` // overlap (same cluster)
 	Message string `json:"message"`
 }
 
@@ -377,12 +377,8 @@ func (s *Scheduler) Preview(ctx context.Context, farmID int64, from, to time.Tim
 		}
 		items = append(items, PreviewJob{Job: j, Conflict: p.Conflict})
 		if p.Conflict != "" {
-			kind, why := "shifted", "pump limit"
-			if p.Conflict == ConflictCluster {
-				kind, why = "overlap", "cluster busy"
-			}
-			warnings = append(warnings, Warning{JobID: p.JobID, Kind: kind, Message: fmt.Sprintf("%s: %s → %s (%s)", p.JobID,
-				p.Planned.In(fs.loc).Format("15:04"), p.Start.In(fs.loc).Format("15:04:05"), why)})
+			warnings = append(warnings, Warning{JobID: p.JobID, Kind: "overlap", Message: fmt.Sprintf("%s: %s → %s (cluster busy)", p.JobID,
+				p.Planned.In(fs.loc).Format("15:04"), p.Start.In(fs.loc).Format("15:04:05"))})
 		}
 	}
 	sort.SliceStable(items, func(i, j int) bool { return items[i].StartAt.Before(items[j].StartAt) })

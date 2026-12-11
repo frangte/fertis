@@ -200,7 +200,6 @@ function FarmDialog({ mode, farm, onClose, onSaved }: { mode: 'create' | 'edit' 
   const qc = useQueryClient()
   const [name, setName] = useState('')
   const [address, setAddress] = useState('')
-  const [pumps, setPumps] = useState(2)
   const [tenantId, setTenantId] = useState('')
   const tenants = useQuery({ queryKey: ['tenants'], queryFn: api.tenants, enabled: !!mode })
 
@@ -208,13 +207,12 @@ function FarmDialog({ mode, farm, onClose, onSaved }: { mode: 'create' | 'edit' 
     if (!mode) return
     setName(farm?.name ?? '')
     setAddress(farm?.address ?? '')
-    setPumps(farm?.max_concurrent_pumps ?? 2)
     setTenantId(farm?.tenant_id ? String(farm.tenant_id) : '')
   }, [mode, farm])
 
   const m = useMutation({
     mutationFn: () => {
-      const body = { name: name.trim(), address: address.trim(), max_concurrent_pumps: pumps, tenant_id: tenantId ? Number(tenantId) : undefined }
+      const body = { name: name.trim(), address: address.trim(), tenant_id: tenantId ? Number(tenantId) : undefined }
       return farm ? api.updateFarm(farm.id, body) : api.createFarm(body)
     },
     onSuccess: (f) => {
@@ -238,11 +236,6 @@ function FarmDialog({ mode, farm, onClose, onSaved }: { mode: 'create' | 'edit' 
         <div>
           <label className="label" htmlFor="fa">{t('farm.address')}</label>
           <input id="fa" className="input" value={address} onChange={(e) => setAddress(e.target.value)} />
-        </div>
-        <div>
-          <label className="label" htmlFor="fp">{t('farm.maxPumps')}</label>
-          <input id="fp" className="input" type="number" min={1} max={100} required value={pumps}
-            onChange={(e) => setPumps(Number(e.target.value))} />
         </div>
         <div>
           <label className="label" htmlFor="ft">{t('admin.tenant')}</label>
