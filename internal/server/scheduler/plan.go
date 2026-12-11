@@ -39,15 +39,11 @@ type Busy struct {
 type Input struct {
 	From, To time.Time // occurrences with planned time in (From, To]
 	Loc      *time.Location
-	MaxPumps int
 	Defs     []Def
 	Fixed    []Busy
 }
 
-const (
-	ConflictPumpLimit = "pump_limit"   // farm max_concurrent_pumps reached
-	ConflictCluster   = "cluster_busy" // the cluster's rig already has a job then
-)
+const ConflictCluster = "cluster_busy" // the cluster's rig already has a job then
 
 type Placement struct {
 	JobID                                         string
@@ -103,26 +99,20 @@ func Occurrences(in Input) []Placement {
 }
 
 // Plan places every occurrence greedily in planned order: at its planned time
-// if the cluster is free and fewer than MaxPumps jobs run then, otherwise right
-// after the earliest-ending overlapping job (repeated until it fits).
+// if the cluster is free, otherwise right after the cluster's earliest-ending
+// overlapping job (repeated until it fits).
 func Plan(in Input) []Placement {
-	maxPumps := max(in.MaxPumps, 1)
 	busy := slices.Clone(in.Fixed)
 	out := Occurrences(in)
 	for i := range out {
 		p := &out[i]
 		t := p.Planned
 		for {
-			ok, clusterBusy, next := fits(busy, t, p.Duration, p.ClusterID, maxPumps)
+			next, ok := fits(busy, t, p.Duration, p.ClusterID)
 			if ok {
 				break
 			}
-			if p.Conflict == "" {
-				p.Conflict = ConflictPumpLimit
-				if clusterBusy {
-					p.Conflict = ConflictCluster
-				}
-			}
+			p.Conflict = ConflictCluster
 			t = next // strictly later: every overlapping slot ends after t
 		}
 		if p.Conflict != "" {
@@ -134,48 +124,17 @@ func Plan(in Input) []Placement {
 	return out
 }
 
-// fits reports whether [t, t+d) is free for the cluster and under the pump limit;
-// if not, next is the earliest end among the overlapping slots.
-func fits(busy []Busy, t time.Time, d time.Duration, cluster int64, maxPumps int) (ok, clusterBusy bool, next time.Time) {
+// fits reports whether [t, t+d) is free on the cluster; if not, next is the
+// earliest end among the cluster's overlapping slots.
+func fits(busy []Busy, t time.Time, d time.Duration, cluster int64) (next time.Time, ok bool) {
 	end := t.Add(d)
-	var over []Busy
+	ok = true
 	for _, b := range busy {
-		if b.Start.Before(end) && t.Before(b.End) {
-			over = append(over, b)
-			clusterBusy = clusterBusy || b.ClusterID == cluster
+		if b.ClusterID == cluster && b.Start.Before(end) && t.Before(b.End) && (ok || b.End.Before(next)) {
+			next, ok = b.End, false
 		}
 	}
-	if !clusterBusy && peak(over, t) < maxPumps {
-		return true, false, time.Time{}
-	}
-	next = over[0].End
-	for _, b := range over[1:] {
-		if b.End.Before(next) {
-			next = b.End
-		}
-	}
-	return false, clusterBusy, next
-}
-
-// peak is the most slots of over active at once at or after t (over all overlap [t, end)).
-func peak(over []Busy, t time.Time) int {
-	points := []time.Time{t}
-	for _, b := range over {
-		if b.Start.After(t) {
-			points = append(points, b.Start)
-		}
-	}
-	best := 0
-	for _, p := range points {
-		n := 0
-		for _, b := range over {
-			if !b.Start.After(p) && p.Before(b.End) {
-				n++
-			}
-		}
-		best = max(best, n)
-	}
-	return best
+	return next, ok
 }
 
 func ceilSecond(t time.Time) time.Time {

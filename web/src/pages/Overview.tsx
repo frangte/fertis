@@ -198,18 +198,16 @@ function FarmDialog({ mode, farm, onClose, onSaved }: { mode: 'create' | 'edit' 
   const qc = useQueryClient()
   const [name, setName] = useState('')
   const [address, setAddress] = useState('')
-  const [pumps, setPumps] = useState(2)
 
   useEffect(() => {
     if (!mode) return
     setName(farm?.name ?? '')
     setAddress(farm?.address ?? '')
-    setPumps(farm?.max_concurrent_pumps ?? 2)
   }, [mode, farm])
 
   const m = useMutation({
     mutationFn: () => {
-      const body = { name: name.trim(), address: address.trim(), max_concurrent_pumps: pumps }
+      const body = { name: name.trim(), address: address.trim() }
       return farm ? api.updateFarm(farm.id, body) : api.createFarm(body)
     },
     onSuccess: (f) => {
@@ -233,11 +231,6 @@ function FarmDialog({ mode, farm, onClose, onSaved }: { mode: 'create' | 'edit' 
         <div>
           <label className="label" htmlFor="fa">{t('farm.address')}</label>
           <input id="fa" className="input" value={address} onChange={(e) => setAddress(e.target.value)} />
-        </div>
-        <div>
-          <label className="label" htmlFor="fp">{t('farm.maxPumps')}</label>
-          <input id="fp" className="input" type="number" min={1} max={100} required value={pumps}
-            onChange={(e) => setPumps(Number(e.target.value))} />
         </div>
         {m.isError && <p role="alert" className="text-sm text-red-600">{t('common.error', { msg: m.error.message })}</p>}
         <div className="flex justify-end gap-2 pt-2">

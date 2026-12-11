@@ -75,12 +75,11 @@ type Event struct {
 }
 
 type Farm struct {
-	ID                 int64     `json:"id"`
-	Name               string    `json:"name"`
-	Address            string    `json:"address"`
-	MaxConcurrentPumps int32     `json:"max_concurrent_pumps"`
-	Timezone           string    `json:"timezone"`
-	CreatedAt          time.Time `json:"created_at"`
+	ID        int64     `json:"id"`
+	Name      string    `json:"name"`
+	Address   string    `json:"address"`
+	Timezone  string    `json:"timezone"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 type Greenhouse struct {

@@ -3,7 +3,7 @@
 // shortcut: covers only the Wave 1 endpoints; delete once the real backend is always available.
 import type { Cluster, Device, Farm, LiveState, Telemetry, WsMsg } from './api/types'
 
-const farms: Farm[] = [{ id: 1, name: 'Trại mẫu Đà Lạt', address: '', max_concurrent_pumps: 2, timezone: 'Asia/Ho_Chi_Minh' }]
+const farms: Farm[] = [{ id: 1, name: 'Trại mẫu Đà Lạt', address: '', timezone: 'Asia/Ho_Chi_Minh' }]
 const pending: Device[] = [
   { id: 'sim-003', claim_state: 'pending', model: 'B8+E8v3-sim', fw_version: '0.1.0', greenhouses: 5, first_seen: new Date().toISOString(), last_seen: null, online: true },
 ]
@@ -45,7 +45,7 @@ window.fetch = async (input, init) => {
   if (!authed) return json({ error: { code: 'unauthorized', message: 'login required' } }, 401)
   if (p === '/me') return json({ username: 'admin' })
   if (p === '/farms' && m === 'GET') return json({ items: farms })
-  if (p === '/farms' && m === 'POST') { const f = { id: farms.length + 1, address: '', timezone: 'Asia/Ho_Chi_Minh', max_concurrent_pumps: 2, ...body }; farms.push(f); return json(f) }
+  if (p === '/farms' && m === 'POST') { const f = { id: farms.length + 1, address: '', timezone: 'Asia/Ho_Chi_Minh', ...body }; farms.push(f); return json(f) }
   let r = p.match(/^\/farms\/(\d+)$/)
   if (r && m === 'PATCH') { const f = farms.find((x) => x.id === +r![1])!; Object.assign(f, body); return json(f) }
   r = p.match(/^\/farms\/(\d+)\/overview$/)

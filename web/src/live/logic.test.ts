@@ -26,15 +26,11 @@ describe('dueAlarms', () => {
 describe('warningText', () => {
   const job = { id: 'j1', start_at: '2026-12-10T06:12:00+07:00', planned_start_at: '2026-12-10T06:00:00+07:00' } as PreviewJob
   const fmt = (iso: string) => iso.slice(11, 16)
-  it('shows original → new time for a pump-limit shift', () => {
-    expect(warningText({ job_id: 'j1', kind: 'shifted', message: 'x' }, job, 'Cụm 3 / Nhà 1', 2, fmt))
-      .toEqual({ key: 'schedule.shifted', params: { who: 'Cụm 3 / Nhà 1', from: '06:00', to: '06:12', n: 2 } })
-  })
   it('describes an overlap with its conflict', () => {
-    expect(warningText({ job_id: 'j1', kind: 'overlap', message: '' }, { ...job, conflict: 'j0' }, 'A', 2, fmt))
+    expect(warningText({ job_id: 'j1', kind: 'overlap', message: '' }, { ...job, conflict: 'j0' }, 'A', fmt))
       .toEqual({ key: 'schedule.overlap', params: { who: 'A', at: '06:12', detail: ' — j0' } })
   })
   it('falls back to the server message for an unknown job', () => {
-    expect(warningText({ job_id: 'zz', kind: 'overlap', message: 'server says' }, undefined, '', 2, fmt)).toEqual({ raw: 'server says' })
+    expect(warningText({ job_id: 'zz', kind: 'overlap', message: 'server says' }, undefined, '', fmt)).toEqual({ raw: 'server says' })
   })
 })

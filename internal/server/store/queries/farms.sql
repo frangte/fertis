@@ -5,15 +5,14 @@ SELECT * FROM farms ORDER BY id;
 SELECT * FROM farms WHERE id = $1;
 
 -- name: CreateFarm :one
-INSERT INTO farms (name, address, max_concurrent_pumps, timezone)
-VALUES ($1, $2, $3, $4)
+INSERT INTO farms (name, address, timezone)
+VALUES ($1, $2, $3)
 RETURNING *;
 
 -- name: UpdateFarm :one
 UPDATE farms
 SET name                 = COALESCE(sqlc.narg(name), name),
     address              = COALESCE(sqlc.narg(address), address),
-    max_concurrent_pumps = COALESCE(sqlc.narg(max_concurrent_pumps), max_concurrent_pumps),
     timezone             = COALESCE(sqlc.narg(timezone), timezone)
 WHERE id = sqlc.arg(id)
 RETURNING *;
