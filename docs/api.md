@@ -74,7 +74,7 @@ type TelemetryPoint = { ts: string; seq: number|null /* null for bucketed */; pr
 | PATCH | `/farms/{id}` | any subset of the Farm fields, plus `tenant_id` to hand the farm to a tenant | `Farm` |
 | GET | `/farms/{id}/overview` | – | `{farm: Farm, clusters: {cluster: Cluster, live: LiveState, open_alarms: number, active_greenhouse_no: number|null}[]}` |
 | GET | `/clusters/{id}` | – | `{cluster: Cluster, live: LiveState}` |
-| PATCH | `/clusters/{id}/config` | `{name?, greenhouses?: {no,name,enabled}[], dosing_pairs?: {no,name,enabled}[], thresholds?: Partial<Thresholds>, floats?, telemetry?}` | `CommandResult` (bumps config_version, sends set_config) |
+| PATCH | `/clusters/{id}/config` | `{name?, greenhouses?: {no,name,enabled}[], dosing_pairs?: {no,name,enabled}[], thresholds?: Partial<Thresholds>, floats?, telemetry?, circulation?: {enabled, recipe_id, rest_s, from_min, to_min}}` | `CommandResult` (bumps config_version, sends set_config) |
 | POST | `/clusters/{id}/run-now` | `{greenhouse_no, recipe_id}` | `CommandResult` with `job_id` (the job row is created as `manual`) |
 | POST | `/clusters/{id}/stop` | – | `CommandResult` |
 | POST | `/clusters/{id}/reset-fault` | – | `CommandResult` |

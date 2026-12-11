@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Ferti phase 1 — system architecture",
+    "output": ".archify/architecture-ferti-20261209-234323/ferti-architecture.html",
+    "quality_profile": "showcase",
+    "locale": "en"
+  },
+  "layout": { "mode": "auto" },
+  "components": [
+    { "id": "admin", "type": "external", "label": "Admin", "sublabel": "browser / phone" },
+    { "id": "webui", "type": "frontend", "label": "Management UI", "sublabel": "React 18 + Vite :5173" },
+    { "id": "api", "type": "backend", "label": "REST API", "sublabel": "/api/v1 · auth · provision" },
+    { "id": "ws", "type": "backend", "label": "WS hub", "sublabel": "/api/v1/ws fan-out" },
+    { "id": "bus", "type": "backend", "label": "Command bus", "sublabel": "publish cmd · wait ack 5 s" },
+    { "id": "sched", "type": "backend", "label": "Scheduler", "sublabel": "48 h plan · pump limit" },
+    { "id": "alert", "type": "backend", "label": "Alerts", "sublabel": "rules · Notifier" },
+    { "id": "ingest", "type": "backend", "label": "Ingest + live state", "sublabel": "WS push before DB write" },
+    { "id": "hook", "type": "security", "label": "EMQX hook", "sublabel": "auth + ACL" },
+    { "id": "emqx", "type": "messagebus", "label": "EMQX 5", "sublabel": "MQTT :1883" },
+    { "id": "tsdb", "type": "database", "label": "TimescaleDB", "sublabel": "PostgreSQL 16 :5432" },
+    { "id": "runtime", "type": "backend", "label": "Device runtime", "sublabel": "paho link · 50 ms loop" },
+    { "id": "fw", "type": "backend", "label": "Firmware", "sublabel": "job state machine · interlocks" },
+    { "id": "plant", "type": "backend", "label": "Plant + halsim", "sublabel": "physics · B8 / E8v3 / RS485" },
+    { "id": "files", "type": "database", "label": "data/{id}/", "sublabel": "flash · SD buffer · creds" },
+    { "id": "hub", "type": "backend", "label": "Hub / peer", "sublabel": ":7007 REST + /ws · election" },
+    { "id": "simui", "type": "frontend", "label": "3D simulator UI", "sublabel": "three.js, embedded" },
+    { "id": "tester", "type": "external", "label": "Tester", "sublabel": "browser" }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "cmd/server — one Go binary :8080", "wraps": ["api", "ws", "bus", "sched", "alert", "ingest", "hook"] },
+    { "kind": "region", "label": "cmd/simdevice — one process per cluster", "wraps": ["runtime", "fw", "plant", "files", "hub"] }
+  ],
+  "connections": [
+    { "id": "admin-ui", "from": "admin", "to": "webui" },
+    { "id": "ui-rest", "from": "webui", "to": "api", "label": "REST (cookie)", "variant": "emphasis" },
+    { "id": "ws-push", "from": "ws", "to": "webui", "label": "WS push", "variant": "emphasis" },
+    { "id": "api-cmd", "from": "api", "to": "bus", "label": "run-now · stop · reset" },
+    { "id": "sched-sync", "from": "sched", "to": "bus", "label": "sync_schedule" },
+    { "id": "bus-mqtt", "from": "bus", "to": "emqx", "label": "cmd QoS1" },
+    { "id": "mqtt-cmd", "from": "emqx", "to": "runtime", "label": "cmd" },
+    { "id": "dev-up", "from": "runtime", "to": "emqx", "label": "telemetry · events · acks", "variant": "emphasis" },
+    { "id": "mqtt-ingest", "from": "emqx", "to": "ingest", "label": "shared subs", "variant": "emphasis" },
+    { "id": "mqtt-hook", "from": "emqx", "to": "hook", "label": "HTTP auth / ACL", "variant": "security" },
+    { "id": "ingest-ws", "from": "ingest", "to": "ws", "label": "live push", "variant": "emphasis" },
+    { "id": "ingest-db", "from": "ingest", "to": "tsdb", "label": "batched writes", "variant": "dashed" },
+    { "id": "ingest-ack", "from": "ingest", "to": "bus", "label": "acks" },
+    { "id": "ingest-sched", "from": "ingest", "to": "sched", "label": "job events" },
+    { "id": "ingest-alert", "from": "ingest", "to": "alert", "label": "alarm events" },
+    { "id": "alert-ws", "from": "alert", "to": "ws", "label": "alarm" },
+    { "id": "api-db", "from": "api", "to": "tsdb", "label": "SQL (sqlc)" },
+    { "id": "dev-http", "from": "runtime", "to": "api", "label": "hello · server-state" },
+    { "id": "rt-fw", "from": "runtime", "to": "fw", "label": "tick · cmds" },
+    { "id": "fw-plant", "from": "fw", "to": "plant", "label": "hal I/O" },
+    { "id": "rt-files", "from": "runtime", "to": "files", "label": "flash · buffer" },
+    { "id": "tester-ui", "from": "tester", "to": "simui" },
+    { "id": "simui-hub", "from": "simui", "to": "hub", "label": "REST + /ws" },
+    { "id": "hub-rt", "from": "hub", "to": "runtime", "label": "override · fault · scenario" }
+  ],
+  "cards": [
+    { "dot": "emerald", "title": "Realtime path", "items": ["Device telemetry → EMQX → ingest → WS push, before the DB write", "Measured 32–54 ms from a sim override to the management UI"] },
+    { "dot": "rose", "title": "Safety on the device", "items": ["Firmware runs every interlock locally; overpressure cuts the pump without the server", "Plant models the hardware chain: e-stop → pressure switch → thermal → R6"] },
+    { "dot": "amber", "title": "Offline and power loss", "items": ["SD buffer replays telemetry/events in order with replayed: true", "Server dedupes on (device_id, seq, ts); a job cut by power loss becomes interrupted"] },
+    { "dot": "violet", "title": "Simulator hub", "items": ["First simdevice to bind :7007 is the hub; the others join over /peer WS", "Hub requests run on the owning device loop; 11 fault scenarios live in internal/sim/scenario"] }
+  ]
+}

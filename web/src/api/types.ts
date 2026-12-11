@@ -29,7 +29,11 @@ export interface DeviceConfig {
   floats?: Record<string, number>
   thresholds: Thresholds
   telemetry: { running_ms: number; idle_ms: number }
+  circulation?: Circulation
 }
+
+/** Device-side cycle: the recipe runs on each enabled greenhouse in turn, each then rests rest_s. from_min == to_min = all day. */
+export interface Circulation { enabled: boolean; recipe_id?: number; rest_s: number; from_min: number; to_min: number }
 
 export interface Cluster {
   id: number; farm_id: number; device_id: string; name: string; config_version: number

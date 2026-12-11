@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"ferti/internal/server/live"
 	"ferti/internal/server/model"
 	"ferti/internal/server/store"
 )
@@ -153,6 +154,14 @@ func (s *Server) patchRecipe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.Sched.RecipeChanged(id)
+	bumped, err := s.Q.BumpConfigForRecipe(r.Context(), id)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	for _, b := range bumped { // the device's next status is behind, so the ingest re-sends set_config
+		s.Live.Update(b.DeviceID, false, func(x *live.State) { x.DesiredConfig = b.ConfigVersion })
+	}
 	writeJSON(w, http.StatusOK, model.RecipeFrom(row))
 }
 
@@ -160,6 +169,15 @@ func (s *Server) deleteRecipe(w http.ResponseWriter, r *http.Request) {
 	cur, err := s.recipeParam(r)
 	if err != nil {
 		s.writeErr(w, err)
+		return
+	}
+	inUse, err := s.Q.RecipeInCirculation(r.Context(), cur.ID)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	if inUse {
+		s.writeErr(w, model.Err(http.StatusConflict, "conflict", "recipe is used by a cluster's circulation"))
 		return
 	}
 	n, err := s.Q.DeleteRecipe(r.Context(), cur.ID)

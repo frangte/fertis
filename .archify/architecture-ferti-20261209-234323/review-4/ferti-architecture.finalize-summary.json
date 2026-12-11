@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "architecture",
+  "quality": "showcase",
+  "specification": {
+    "path": "/Users/nakhoa/workspaces/smartfarm/xseed/.archify/architecture-ferti-20261209-234323/candidate.json",
+    "sha256": "a1b8c9cbe7e6d11944012281874104e884f7fa5491036eaeeb6ade4b5f0eb9be",
+    "bytes": 7952
+  },
+  "artifact": {
+    "path": "/Users/nakhoa/workspaces/smartfarm/xseed/.archify/architecture-ferti-20261209-234323/ferti-architecture.html",
+    "sha256": "abf0df9c9d4fd72ab5c9ba6bd4c9bbadc3ba4e62201a64f2f53e3d970af2cefa",
+    "bytes": 980581
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "/Users/nakhoa/workspaces/smartfarm/xseed/.archify/architecture-ferti-20261209-234323/review-4/ferti-architecture.finalize.json",
+    "summaryReceipt": "/Users/nakhoa/workspaces/smartfarm/xseed/.archify/architecture-ferti-20261209-234323/review-4/ferti-architecture.finalize-summary.json",
+    "browserCheckReceipt": "/Users/nakhoa/workspaces/smartfarm/xseed/.archify/architecture-ferti-20261209-234323/review-4/ferti-architecture.browser-check.json"
+  },
+  "update": {
+    "status": "update_available",
+    "installedVersion": "3.3.2",
+    "availableVersion": "3.3.5",
+    "releaseNotes": "https://github.com/tt-a1i/archify/releases/tag/v3.3.5",
+    "severity": "normal",
+    "summary": "Fixes the macOS Chrome disk leak in visual-check, speeds up Architecture routing ~28%, adds Thai locale, and ships Light-DOM Explainer and layout updates.",
+    "checkedAt": "2026-12-09T16:43:23.405Z",
+    "source": "cache",
+    "noticeRequired": true,
+    "noticeText": "Archify update: 3.3.2 → 3.3.5. A previous check at 2026-12-09T16:43:23.405Z found a newer release. Release notes: https://github.com/tt-a1i/archify/releases/tag/v3.3.5. Would you like me to update Archify?",
+    "eventKey": "archify@sha256:9bd02384334090925b39bd08475b08853969c123bd8d120e85eefcc11c903277"
+  },
+  "visualReview": "not-requested",
+  "durationMs": 3475,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  },
+  "visualReviewRecommendation": {
+    "action": "inspect-route-readability",
+    "signals": {
+      "resolvedCrossovers": 1
+    },
+    "reason": "Automated gates passed, but crossings or detours still need perceptual review before claiming visual quality.",
+    "affectedRoutes": {
+      "crossings": [
+        {
+          "left": {
+            "id": "mqtt-hook",
+            "from": "emqx",
+            "to": "hook",
+            "label": "HTTP auth / ACL",
+            "collectionIndex": 9,
+            "artifactIndex": 10
+          },
+          "right": {
+            "id": "dev-http",
+            "from": "runtime",
+            "to": "api",
+            "label": "hello · server-state",
+            "collectionIndex": 16,
+            "artifactIndex": 17
+          },
+          "point": [
+            820,
+            256
+          ]
+        }
+      ],
+      "detours": [],
+      "truncated": false
+    },
+    "hints": [
+      "emqx → hook crosses runtime → api: move the node of whichever is a branch, return, or second entrance to the other side of the main path, so that relationship runs through an empty corridor."
+    ],
+    "repair": "Trace these relationships at the desktop viewport. For Architecture, use references/architecture-layout-repair.md: reflow a blocked main path or tangled connected scene, and repair an isolated defect locally only when the surrounding composition is accepted. Preserve all semantic content and user-fixed geometry. Rerun finalize once after the edit."
+  }
+}

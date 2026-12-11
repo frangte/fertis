@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "a615c948-938a-4ffa-806a-f1fc156428d0",
+  "status": "current",
+  "command": "deliver",
+  "type": "architecture",
+  "input": "/Users/nakhoa/workspaces/smartfarm/xseed/.archify/architecture-ferti-20261209-234323/candidate.json",
+  "output": "/Users/nakhoa/workspaces/smartfarm/xseed/.archify/architecture-ferti-20261209-234323/ferti-architecture.html",
+  "specification": {
+    "sha256": "95a5771057bdb29e65fff3aaa81c336ef2a18887bf674065da2a9b126bd02067",
+    "bytes": 8078
+  },
+  "artifact": {
+    "sha256": "b8c996360abc16b0f0284b84a7d77b0988d038a840831e7bb043548a7626d522",
+    "bytes": 980149
+  }
+}

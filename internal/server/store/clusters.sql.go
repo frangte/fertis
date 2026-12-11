@@ -10,6 +10,38 @@ import (
 	"encoding/json"
 )
 
+const bumpConfigForRecipe = `-- name: BumpConfigForRecipe :many
+UPDATE clusters SET config_version = config_version + 1
+WHERE (config -> 'circulation' ->> 'recipe_id')::bigint = $1::bigint
+RETURNING device_id, config_version
+`
+
+type BumpConfigForRecipeRow struct {
+	DeviceID      string `json:"device_id"`
+	ConfigVersion int64  `json:"config_version"`
+}
+
+// Clusters whose circulation runs this recipe must get it again (set_config).
+func (q *Queries) BumpConfigForRecipe(ctx context.Context, recipeID int64) ([]BumpConfigForRecipeRow, error) {
+	rows, err := q.db.Query(ctx, bumpConfigForRecipe, recipeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []BumpConfigForRecipeRow{}
+	for rows.Next() {
+		var i BumpConfigForRecipeRow
+		if err := rows.Scan(&i.DeviceID, &i.ConfigVersion); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const countOpenAlarmsByCluster = `-- name: CountOpenAlarmsByCluster :one
 SELECT count(*)::int FROM alarms
 WHERE cluster_id = $1 AND (cleared_at IS NULL OR acked_at IS NULL)
@@ -278,6 +310,17 @@ func (q *Queries) ListGreenhousesByFarm(ctx context.Context, farmID int64) ([]Gr
 		return nil, err
 	}
 	return items, nil
+}
+
+const recipeInCirculation = `-- name: RecipeInCirculation :one
+SELECT EXISTS (SELECT 1 FROM clusters WHERE (config -> 'circulation' ->> 'recipe_id')::bigint = $1::bigint)
+`
+
+func (q *Queries) RecipeInCirculation(ctx context.Context, recipeID int64) (bool, error) {
+	row := q.db.QueryRow(ctx, recipeInCirculation, recipeID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const updateClusterConfig = `-- name: UpdateClusterConfig :one

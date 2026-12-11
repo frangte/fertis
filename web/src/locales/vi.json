@@ -238,6 +238,17 @@
   },
   "config": {
     "title": "Cấu hình cụm",
+    "circ": {
+      "title": "Tuần hoàn",
+      "hint": "Khi cụm rảnh: chạy công thức lần lượt cho từng nhà màng đang bật, mỗi nhà xong thì nghỉ rồi tới lượt lại. Lịch châm được ưu tiên. Thiết bị tự chạy, kể cả khi mất mạng.",
+      "enabled": "Bật tuần hoàn",
+      "recipe": "Công thức mỗi lượt",
+      "run": "chạy {{m}} phút",
+      "rest": "Nghỉ mỗi nhà (phút)",
+      "allDay": "Cả ngày",
+      "from": "Từ",
+      "to": "Đến"
+    },
     "clusterName": "Tên cụm",
     "thresholds": "Ngưỡng an toàn",
     "greenhouses": "Nhà màng",

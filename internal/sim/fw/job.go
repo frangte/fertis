@@ -3,6 +3,7 @@ package fw
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"ferti/internal/sim/hal"
@@ -157,7 +158,11 @@ func (c *Controller) precheck(j protocol.ScheduleJob) string {
 func (c *Controller) startJob(j protocol.ScheduleJob) {
 	c.job = &job{ScheduleJob: j, startedAt: c.now, step: protocol.StateIdle}
 	c.fl.ActiveJob = j.JobID
-	c.markDone(j.JobID) // also stores flash
+	if isCirc(j.JobID) {
+		c.store() // never in Done: circulation ids are not in the schedule, so nothing would prune them
+	} else {
+		c.markDone(j.JobID) // also stores flash
+	}
 	c.lowSince = time.Time{}
 	c.stepTo(protocol.StatePrecheck)
 	c.stepTo(protocol.StateOpenZone)
@@ -318,6 +323,12 @@ func (c *Controller) outOfRange(v float64, lo, hi *float64, since *time.Time, co
 func (c *Controller) endJob(res protocol.JobResult, code string) {
 	j := c.job
 	c.event(protocol.EvJobDone, j.JobID, protocol.JobDoneData{Result: res, FaultCode: code, StartedAt: protocol.TP(j.startedAt), EndedAt: protocol.T(c.now)})
+	if isCirc(j.JobID) {
+		c.circDone[j.Greenhouse-1] = c.now
+		if j.cancelled {
+			c.circHold = c.now // a manual stop pauses circulation for rest_s, so run_now can get the rig
+		}
+	}
 	c.job = nil
 	c.fl.ActiveJob = ""
 	c.store()
@@ -531,4 +542,48 @@ func (c *Controller) runSchedule() {
 			c.event(protocol.EvJobDone, j.JobID, protocol.JobDoneData{Result: protocol.JobFailed, FaultCode: reason, EndedAt: protocol.T(c.now)})
 		}
 	}
+}
+
+// ---------- circulation (device-side cycle) ----------
+
+func isCirc(id string) bool { return strings.HasPrefix(id, protocol.CircJobPrefix) }
+
+// runCirculation starts the circulation recipe on the next due greenhouse while idle.
+// A greenhouse is due rest_s after its last run ended; nothing runs within
+// rest_s of boot (no pump start by surprise after power returns) or of a manual stop.
+func (c *Controller) runCirculation() {
+	cfg := c.fl.Config
+	if c.job != nil || cfg == nil || !cfg.Circulation.Enabled || cfg.Circulation.Job == nil || !cfg.Circulation.InWindow(c.now) {
+		return
+	}
+	ci, rest := cfg.Circulation, secs(cfg.Circulation.RestS)
+	run := secs(ci.Job.PreS + ci.Job.DoseS + ci.Job.FlushS + c.th.TOverheadS)
+	if c.now.Sub(c.circHold) < rest || c.scheduleDueBy(c.now.Add(run)) {
+		return
+	}
+	n := len(cfg.Greenhouses)
+	for k := range n {
+		i := (c.circNext + k) % n
+		g := cfg.Greenhouses[i]
+		if !g.Enabled || g.No < 1 || g.No > c.d.Greenhouses || (!c.circDone[g.No-1].IsZero() && c.now.Sub(c.circDone[g.No-1]) < rest) {
+			continue
+		}
+		j := *ci.Job
+		j.JobID, j.StartAt, j.Greenhouse = fmt.Sprintf("%sg%d-%s", protocol.CircJobPrefix, g.No, c.now.UTC().Format("20060102-150405")), nil, g.No
+		// shortcut: a lasting reason (pair disabled, sensor fault) stalls circulation silently
+		// beyond the sensor warnings; raise a circulation alarm if farms miss it.
+		if c.precheck(j) != "" {
+			return // retried next tick
+		}
+		c.circNext = i + 1
+		c.startJob(j)
+		return
+	}
+}
+
+// scheduleDueBy: a scheduled job not yet run starts at or before t.
+func (c *Controller) scheduleDueBy(t time.Time) bool {
+	return slices.ContainsFunc(c.fl.Schedule, func(j protocol.ScheduleJob) bool {
+		return j.StartAt != nil && !j.StartAt.After(t) && !c.isDone(j.JobID)
+	})
 }

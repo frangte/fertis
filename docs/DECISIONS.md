@@ -128,3 +128,12 @@ One line each: decision — reason. Spec = docs/SPEC.md. Agents report theirs; t
 - Scope is checked in the handlers (`inFarm`, tenant filter on list queries), other tenants' ids are 404; role gates are route groups (403).
 - Session cookie still carries the username; the user is reloaded per request, so deleting a user logs it out at once. A password change does not end other sessions (would need `password_changed_at`).
 - Members have no Stop button — the user's call: members only view and ack alarms.
+
+## Circulation (2026-12-10)
+
+- The cycle runs on the device, from `set_config`, not as server jobs. It keeps running when offline. It needs no ~230 job rows a day per cluster and no ~460-job `sync_schedule` (too big for an ESP32).
+- Each run is a recipe (pre, dose, flush). The server copies the recipe into `circulation.job` on every `set_config`. A recipe edit bumps the `config_version` of clusters that use it (the device's next status re-sends). A recipe used by a circulation cannot be deleted (409).
+- "Connected" greenhouse = enabled in the cluster config. Rotation: each greenhouse rests `rest_s` after its own run.
+- Scheduled jobs go first. Circulation does not count toward `max_concurrent_pumps` (user decision).
+- Nothing starts within `rest_s` of boot (no surprise pump start after power returns) or of a manual stop (so run-now can get the rig). Run-now during a circulation run gets `busy`: stop first.
+- The window is in local time, with `utc_offset_s` from the farm timezone at send time. A DST change applies at the next `set_config`.

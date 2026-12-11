@@ -117,3 +117,22 @@ func mustDecode(t *testing.T, s string, v any) {
 		t.Fatalf("decode: %v", err)
 	}
 }
+
+func TestCirculationWindow(t *testing.T) {
+	local := func(h, m int) time.Time { return time.Date(2026, 12, 10, h, m, 0, 0, time.FixedZone("ICT", 7*3600)) }
+	day := CirculationCfg{FromMin: 6 * 60, ToMin: 18 * 60, UTCOffsetS: 7 * 3600}
+	night := CirculationCfg{FromMin: 22 * 60, ToMin: 5 * 60, UTCOffsetS: 7 * 3600}
+	for _, c := range []struct {
+		cfg  CirculationCfg
+		t    time.Time
+		want bool
+	}{
+		{day, local(5, 59), false}, {day, local(6, 0), true}, {day, local(17, 59), true}, {day, local(18, 0), false},
+		{night, local(23, 0), true}, {night, local(4, 59), true}, {night, local(5, 0), false}, {night, local(12, 0), false},
+		{CirculationCfg{}, local(3, 0), true},
+	} {
+		if got := c.cfg.InWindow(c.t); got != c.want {
+			t.Errorf("%+v at %s: got %v", c.cfg, c.t.Format("15:04"), got)
+		}
+	}
+}

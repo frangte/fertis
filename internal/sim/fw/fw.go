@@ -119,6 +119,10 @@ type Controller struct {
 	overSince, lowSince, mismatchSince time.Time
 	zoneOnAt                           [5]time.Time
 
+	circDone [5]time.Time // per greenhouse: last circulation run ended (RAM only)
+	circHold time.Time    // boot or manual stop of a circulation run
+	circNext int          // rotation index into Config.Greenhouses
+
 	seq        int64
 	bootReason protocol.BootReason
 	lastTel    *sentTel
@@ -141,6 +145,7 @@ func New(d Deps) *Controller {
 	c := &Controller{d: d, log: d.Log.With("fw", d.DeviceID), warn: map[string]bool{}, state: protocol.StateIdle}
 	c.now = d.Clock.Now()
 	c.bootAt = c.now
+	c.circHold = c.now
 	for i := range 8 {
 		d.IO.SetB8(i, false)
 		_ = d.IO.SetE8(i, false) // E8 may be unreachable; it drops its coils on its own after a comms timeout
@@ -226,6 +231,9 @@ func (c *Controller) Tick() {
 		c.enforcePairs()
 	}
 	c.runSchedule() // also in Manual: a due job fails with manual_mode instead of starting later by surprise
+	if c.mode == protocol.ModeAuto && c.fault == nil {
+		c.runCirculation()
+	}
 	c.updateWarnings()
 	if b8 := c.d.IO.B8(); b8[hal.B8Alarm] != (c.fault != nil) {
 		c.d.IO.SetB8(hal.B8Alarm, c.fault != nil)
