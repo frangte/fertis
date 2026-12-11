@@ -67,6 +67,7 @@ services:
     command: sh -c "npm install --no-audit --no-fund && npm run dev -- --host 0.0.0.0"
     environment:
       VITE_API_PROXY: http://server:8080
+      VITE_POLL: "1"
     volumes: ["./web:/app", "/app/node_modules"]
     ports: ["5173:5173"]
     depends_on:

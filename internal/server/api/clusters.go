@@ -26,7 +26,11 @@ func (s *Server) clusterParam(r *http.Request) (store.Cluster, error) {
 	if err != nil {
 		return store.Cluster{}, err
 	}
-	return s.Q.GetCluster(r.Context(), id)
+	c, err := s.Q.GetCluster(r.Context(), id)
+	if err != nil {
+		return c, err
+	}
+	return c, inFarm(r.Context(), c.FarmID)
 }
 
 func (s *Server) getCluster(w http.ResponseWriter, r *http.Request) {
@@ -55,9 +59,10 @@ type configPatch struct {
 		Name    *string `json:"name"`
 		Enabled *bool   `json:"enabled"`
 	} `json:"dosing_pairs"`
-	Thresholds json.RawMessage        `json:"thresholds"` // Partial<Thresholds>, merged into the current values
-	Floats     map[string]int         `json:"floats"`     // nil = unchanged, {} = clear
-	Telemetry  *protocol.TelemetryCfg `json:"telemetry"`
+	Thresholds  json.RawMessage          `json:"thresholds"` // Partial<Thresholds>, merged into the current values
+	Floats      map[string]int           `json:"floats"`     // nil = unchanged, {} = clear
+	Telemetry   *protocol.TelemetryCfg   `json:"telemetry"`
+	Circulation *protocol.CirculationCfg `json:"circulation"` // whole value; job and utc_offset_s are filled on send
 }
 
 func cleanName(p *string) (string, error) {
@@ -163,11 +168,19 @@ func applyPatch(cfg *protocol.DeviceConfig, name string, p configPatch) (string,
 		}
 		cfg.Telemetry = t
 	}
+	if ci := p.Circulation; ci != nil {
+		inDay := func(m int) bool { return m >= 0 && m < 1440 }
+		if ci.RestS < 0 || ci.RestS > 86400 || !inDay(ci.FromMin) || !inDay(ci.ToMin) || (ci.Enabled && ci.RecipeID <= 0) {
+			return "", badReq("circulation: recipe_id required when enabled, 0 ≤ rest_s ≤ 86400, from_min/to_min 0..1439")
+		}
+		ci.Job, ci.UTCOffsetS = nil, 0
+		cfg.Circulation = *ci
+	}
 	return name, nil
 }
 
 func (s *Server) patchConfig(w http.ResponseWriter, r *http.Request) {
-	id, err := idParam(r)
+	cur, err := s.clusterParam(r)
 	if err != nil {
 		s.writeErr(w, err)
 		return
@@ -177,7 +190,7 @@ func (s *Server) patchConfig(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, err)
 		return
 	}
-	c, err := s.updateConfig(r.Context(), id, p)
+	c, err := s.updateConfig(r.Context(), cur.ID, p)
 	if err != nil {
 		s.writeErr(w, err)
 		return
@@ -210,6 +223,11 @@ func (s *Server) updateConfig(ctx context.Context, id int64, p configPatch) (sto
 	name, err := applyPatch(&cfg, c.Name, p)
 	if err != nil {
 		return store.Cluster{}, err
+	}
+	if id := cfg.Circulation.RecipeID; p.Circulation != nil && id > 0 {
+		if rc, err := q.GetRecipe(ctx, id); err != nil || rc.FarmID != c.FarmID {
+			return store.Cluster{}, badReq("circulation: recipe not found in this farm")
+		}
 	}
 	for _, g := range cfg.Greenhouses {
 		if err := q.UpdateGreenhouse(ctx, store.UpdateGreenhouseParams{ClusterID: c.ID, No: int16(g.No), Name: g.Name, Enabled: g.Enabled}); err != nil {

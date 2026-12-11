@@ -12,11 +12,13 @@ import { ReplayedLegend, TripleChart } from '../components/TripleChart'
 import { RigDiagram } from '../components/RigDiagram'
 import { ClusterControls } from '../components/ClusterControls'
 import { ConfigEditor } from '../components/ConfigEditor'
+import { useMe } from '../components/useMe'
 import { CommandLog } from '../components/CommandLog'
 import { ms, num } from '../format'
 
 export function ClusterDetail() {
   const { t } = useTranslation()
+  const { canWrite } = useMe()
   const id = Number(useParams().id)
   const q = useQuery({ queryKey: ['cluster', id], queryFn: () => api.cluster(id) })
   useSubscription({ cluster_id: id })
@@ -43,7 +45,7 @@ export function ClusterDetail() {
       </div>
 
       <section className="card space-y-3">
-        <ClusterControls cluster={cluster} live={live} />
+        {canWrite && <ClusterControls cluster={cluster} live={live} />}
         <RigDiagram tel={tel} cluster={cluster} />
       </section>
 
@@ -82,7 +84,7 @@ export function ClusterDetail() {
       </section>
 
       <Collapsible title={t('cluster.io')}><IOPanel tel={tel} cluster={cluster} /></Collapsible>
-      <Collapsible title={t('config.title')}><ConfigEditor cluster={cluster} /></Collapsible>
+      {canWrite && <Collapsible title={t('config.title')}><ConfigEditor cluster={cluster} /></Collapsible>}
       <section className="card">
         <h2 className="mb-3 font-semibold">{t('commands.title')}</h2>
         <CommandLog clusterId={id} />

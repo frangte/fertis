@@ -6,6 +6,7 @@ import type { Recipe } from '../api/types'
 import { FarmSelect, useFarm } from '../components/FarmSelect'
 import { Dialog } from '../components/Dialog'
 import { ConfirmDialog } from '../components/ConfirmDialog'
+import { useMe } from '../components/useMe'
 import { errorText } from '../format'
 
 type Draft = Omit<Recipe, 'id' | 'farm_id'>
@@ -15,6 +16,7 @@ const range = (lo: number | null, hi: number | null) => (lo == null && hi == nul
 
 export function Recipes() {
   const { t } = useTranslation()
+  const { canWrite } = useMe()
   const qc = useQueryClient()
   const { farm } = useFarm()
   const q = useQuery({ queryKey: ['recipes', farm?.id], queryFn: () => api.recipes(farm!.id), enabled: !!farm })
@@ -30,7 +32,7 @@ export function Recipes() {
       <div className="flex flex-wrap items-end gap-2">
         <FarmSelect />
         <h1 className="sr-only">{t('recipes.title')}</h1>
-        <button className="btn-primary ml-auto" disabled={!farm} onClick={() => setEditing('new')}>+ {t('recipes.add')}</button>
+        {canWrite && <button className="btn-primary ml-auto" disabled={!farm} onClick={() => setEditing('new')}>+ {t('recipes.add')}</button>}
       </div>
       {del.isError && (
         <p role="alert" className="text-sm text-red-600">
@@ -52,10 +54,10 @@ export function Recipes() {
               <dt className="text-slate-500">{t('recipes.ph')}</dt><dd className="tabular-nums">{range(r.ph_min, r.ph_max)}</dd>
               <dt className="text-slate-500">{t('recipes.stopOnEc')}</dt><dd>{t(r.stop_on_ec ? 'common.yes' : 'common.no')}</dd>
             </dl>
-            <div className="flex gap-2 pt-1">
+            {canWrite && <div className="flex gap-2 pt-1">
               <button className="btn-ghost py-1" onClick={() => setEditing(r)}>{t('common.edit')}</button>
               <button className="btn-ghost py-1 text-red-700" onClick={() => setDeleting(r)}>{t('common.delete')}</button>
-            </div>
+            </div>}
           </div>
         ))}
       </div>

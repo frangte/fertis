@@ -518,3 +518,62 @@ func TestResetDuringRelief(t *testing.T) {
 		t.Fatalf("after relief: %+v", a)
 	}
 }
+
+func TestCirculationRotates(t *testing.T) {
+	r := newRig(t)
+	cfg := testConfig(2)
+	cfg.Greenhouses[1].Enabled = false // not connected: skipped
+	rc := mkJob("", 0, 2, 10, 30, 10)  // 50 s of pump, ~53 s a run
+	cfg.Circulation = protocol.CirculationCfg{Enabled: true, Job: &rc, RestS: 120}
+	if a := r.cmd(protocol.Cmd{Type: protocol.CmdSetConfig, DeviceConfig: cfg}); !a.OK {
+		t.Fatalf("set_config: %+v", a)
+	}
+	r.tick(110 * time.Second)
+	if r.c.job != nil {
+		t.Fatal("circulation started within rest_s of boot")
+	}
+	r.tick(270 * time.Second) // g1 at +120 s, g3 g4 g5 back to back (~53 s each), g1 again at ~+333 s, g3 not before ~+386 s
+	var order []int
+	for _, e := range r.events(protocol.EvJobStep) {
+		var d protocol.JobStepData
+		_ = json.Unmarshal(e.Data, &d)
+		if d.Step == protocol.StateDosing && d.DosingPair != 2 {
+			t.Fatalf("dosed pair %d, want the recipe's 2", d.DosingPair)
+		}
+		if d.Step == protocol.StatePrecheck {
+			order = append(order, d.Greenhouse)
+		}
+	}
+	if !slices.Equal(order, []int{1, 3, 4, 5, 1}) {
+		t.Fatalf("order %v", order)
+	}
+	if len(r.c.fl.Done) != 0 {
+		t.Fatalf("circulation ids leaked into Done: %v", r.c.fl.Done)
+	}
+}
+
+func TestCirculationYieldsToScheduleAndStop(t *testing.T) {
+	r := newRig(t)
+	cfg := testConfig(2)
+	rc := mkJob("", 0, 1, 20, 20, 20)
+	cfg.Circulation = protocol.CirculationCfg{Enabled: true, Job: &rc, RestS: 30}
+	r.cmd(protocol.Cmd{Type: protocol.CmdSetConfig, DeviceConfig: cfg})
+	j := mkJob("j-s", 2, 1, 1, 2, 1)
+	j.StartAt = protocol.TP(t0.Add(60 * time.Second)) // due before a circulation run would end
+	r.cmd(protocol.Cmd{Type: protocol.CmdSyncSchedule, ScheduleVersion: 1, Jobs: []protocol.ScheduleJob{j}})
+	r.tick(59 * time.Second)
+	if r.c.job != nil {
+		t.Fatalf("%s started while a scheduled job was due", r.c.job.JobID)
+	}
+	r.until(func() bool { return r.c.job != nil && r.c.job.JobID == "j-s" }, 2*time.Second, "scheduled job")
+	r.until(func() bool { return r.c.job != nil && isCirc(r.c.job.JobID) }, 30*time.Second, "circulation resumes")
+	if a := r.cmd(protocol.Cmd{Type: protocol.CmdStop}); !a.OK {
+		t.Fatalf("stop: %+v", a)
+	}
+	r.until(func() bool { return r.c.job == nil }, 15*time.Second, "stopped")
+	r.tick(25 * time.Second)
+	if r.c.job != nil {
+		t.Fatal("circulation restarted right after a manual stop")
+	}
+	r.until(func() bool { return r.c.job != nil }, 10*time.Second, "circulation after rest_s")
+}

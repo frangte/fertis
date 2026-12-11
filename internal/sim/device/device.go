@@ -37,7 +37,8 @@ type Config struct {
 	API         string // backend base URL, e.g. http://localhost:8080
 	Broker      string // overrides mqtt_url from hello when set
 	ClaimKey    string
-	AdminToken  string
+	AdminUser   string // superadmin login for compare panel / run-now
+	AdminPass   string
 	DataDir     string // device files live in DataDir/ID
 	PlantConfig string
 	Greenhouses int

@@ -14,6 +14,7 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"net/http/cookiejar"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -36,7 +37,6 @@ var (
 	simBin  = flag.String("sim", "bin/simdevice", "simdevice binary")
 	skipGo  = flag.Bool("skip-gotest", false, "skip criterion 11 (go test ./...)")
 	only    = flag.String("only", "", "comma-separated criteria to run (default all), e.g. 1,2,3")
-	token   = os.Getenv("ADMIN_TOKEN")
 )
 
 func envOr(k, d string) string {
@@ -78,9 +78,6 @@ func call(method, url string, body, out any) (int, error) {
 	}
 	req, _ := http.NewRequest(method, url, rd)
 	req.Header.Set("Content-Type", "application/json")
-	if token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
-	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return 0, err
@@ -235,9 +232,9 @@ type backendStream struct {
 }
 
 func (b *backendStream) run(ctx context.Context, farmID int64) {
-	u := strings.Replace(*apiBase, "http", "ws", 1) + "/api/v1/ws?token=" + token
+	u := strings.Replace(*apiBase, "http", "ws", 1) + "/api/v1/ws"
 	for ctx.Err() == nil {
-		c, _, err := websocket.Dial(ctx, u, &websocket.DialOptions{HTTPHeader: http.Header{"Origin": {*apiBase}}})
+		c, _, err := websocket.Dial(ctx, u, &websocket.DialOptions{HTTPClient: http.DefaultClient, HTTPHeader: http.Header{"Origin": {*apiBase}}})
 		if err != nil {
 			time.Sleep(300 * time.Millisecond)
 			continue
@@ -391,12 +388,14 @@ func want(n int) bool {
 
 func main() {
 	flag.Parse()
-	if token == "" {
-		fmt.Println("ADMIN_TOKEN is not set (scripts/e2e.sh loads .env)")
-		os.Exit(2)
-	}
+	http.DefaultClient.Jar, _ = cookiejar.New(nil) // the session cookie authenticates REST and WS
 	if code, err := call("GET", *apiBase+"/healthz", nil, nil); err != nil || code != 200 {
 		fmt.Printf("backend not healthy at %s (%v); run `make up` first\n", *apiBase, err)
+		os.Exit(2)
+	}
+	login := map[string]string{"username": os.Getenv("ADMIN_USER"), "password": os.Getenv("ADMIN_PASS")}
+	if code, err := api("POST", "/auth/login", login, nil); err != nil || code != 200 {
+		fmt.Printf("superadmin login failed (%d %v); scripts/e2e.sh creates ADMIN_USER from .env\n", code, err)
 		os.Exit(2)
 	}
 	if l, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", *port)); err != nil {

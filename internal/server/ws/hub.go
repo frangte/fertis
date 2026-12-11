@@ -71,6 +71,9 @@ func (h *Hub) Publish(m Msg) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for c := range h.clients {
+		if c.scope != nil && (toAll || m.FarmID == nil || !c.scope[*m.FarmID]) {
+			continue // a tenant user only ever gets its own farms
+		}
 		if toAll || c.wants(m.FarmID, m.ClusterID) {
 			if !c.enqueue(out) {
 				h.Log.Warn("ws client too slow, closing")
@@ -86,14 +89,20 @@ type subOp struct {
 	ClusterID *int64 `json:"cluster_id"`
 }
 
-// ServeHTTP upgrades and serves one client until it disconnects. Auth is done by middleware.
-func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+// ServeHTTP serves an unscoped client (sees every farm).
+func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) { h.Serve(w, r, nil) }
+
+// Serve upgrades and serves one client until it disconnects. Auth is done by middleware;
+// a non-nil scope limits the client to those farm ids whatever it subscribes to.
+// shortcut: scope is fixed at connect, a farm handed to the tenant later shows after a reconnect.
+func (h *Hub) Serve(w http.ResponseWriter, r *http.Request, scope map[int64]bool) {
 	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{OriginPatterns: h.OriginPatterns})
 	if err != nil {
 		return // Accept already wrote the HTTP error
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	c := newClient(cancel)
+	c.scope = scope
 	h.mu.Lock()
 	h.clients[c] = struct{}{}
 	h.mu.Unlock()
@@ -123,6 +132,7 @@ type outMsg struct {
 type client struct {
 	cancel context.CancelFunc
 	notify chan struct{}
+	scope  map[int64]bool // read-only after connect; nil = all farms
 
 	mu       sync.Mutex
 	q        []outMsg

@@ -5,7 +5,12 @@ Times are RFC3339 strings, ids of farms/clusters/... are numbers, device and job
 
 ## Conventions
 
-- Auth: a session cookie `ferti_session` (HttpOnly, SameSite=Lax, HMAC-signed, 7 days) set by `POST /auth/login`, **or** the header `Authorization: Bearer $ADMIN_TOKEN`. Everything except `/auth/login`, `/devices/hello`, `/healthz` and `/internal/*` requires auth (`401`).
+- Auth: a session cookie `ferti_session` (HttpOnly, SameSite=Lax, HMAC-signed, 7 days) set by `POST /auth/login`. Users live in the `users` table (bcrypt); the first superadmin is created with `make superadmin` (`server setuser`). Everything except `/auth/login`, `/devices/hello`, `/healthz` and `/internal/*` requires auth (`401`).
+- Tenancy: a tenant (nhà vườn) owns farms (`farms.tenant_id`). Roles:
+  - `superadmin` — no tenant, sees and does everything: tenants, farms (create, edit, hand to a tenant), device claiming.
+  - `admin` — its tenant's farms: everything on clusters (config, run-now, stop, reset-fault, ping), recipes, schedules; manages admin/member accounts of its own tenant.
+  - `member` — its tenant's farms: read only, plus `POST /alarms/{id}/ack`.
+  A route outside the role is `403 forbidden`; an id from another tenant is `404 not_found` (existence does not leak). List endpoints only return the tenant's rows.
 - Errors: HTTP 4xx/5xx with body `{"error":{"code":"not_found","message":"..."}}`. Codes: `bad_request, unauthorized, not_found, conflict, device_offline, timeout, internal`.
 - Lists return `{"items":[...]}`.
 - Commands (run-now, stop, reset-fault, ping, PATCH config) publish MQTT and **wait up to 5 s for the ack**, then return `CommandResult`. A missing ack returns `ack: null` (not an error); the 30 s no-ack alarm is raised separately.
@@ -51,19 +56,25 @@ type TelemetryPoint = { ts: string; seq: number|null /* null for bucketed */; pr
 
 | Method | Path | Body / query | Response |
 |---|---|---|---|
-| POST | `/auth/login` | `{username, password}` | `{username}` + Set-Cookie |
+| POST | `/auth/login` | `{username, password}` | same as `/me` + Set-Cookie |
 | POST | `/auth/logout` | – | `204` |
-| GET | `/me` | – | `{username}` |
+| GET | `/me` | – | `{id, username, role, tenant: {id, name} | null}` |
+| GET | `/tenants` | superadmin | `{items: {id, name, created_at}[]}` |
+| POST | `/tenants` | superadmin; `{name}` | `201 Tenant` |
+| GET | `/users` | superadmin: all; admin: own tenant | `{items: {id, username, role, tenant_id, created_at}[]}` |
+| POST | `/users` | `{username, password (8..72), role, tenant_id}`; an admin's users always go to its own tenant and cannot be superadmin | `201 User`; `409` username taken |
+| PATCH | `/users/{id}` | `{password}` | `204` |
+| DELETE | `/users/{id}` | – (not yourself) | `204` |
 | POST | `/devices/hello` | `protocol.HelloRequest` (claim_key checked) | `protocol.HelloResponse` |
 | GET | `/devices` | `?claim_state=pending` | `{items: Device[]}` |
 | POST | `/devices/{id}/assign` | `{farm_id, cluster_name, greenhouse_names: string[]}` (1..N names, N = device greenhouses) | `Cluster`. Then sends `set_config` v1 and `sync_schedule`. |
 | GET | `/devices/{id}/server-state` | – | `ServerState` (below) |
 | GET | `/farms` | – | `{items: Farm[]}` |
 | POST | `/farms` | `{name, address?, timezone?}` | `201 Farm` |
-| PATCH | `/farms/{id}` | any subset of the Farm fields | `Farm` |
+| PATCH | `/farms/{id}` | any subset of the Farm fields, plus `tenant_id` to hand the farm to a tenant | `Farm` |
 | GET | `/farms/{id}/overview` | – | `{farm: Farm, clusters: {cluster: Cluster, live: LiveState, open_alarms: number, active_greenhouse_no: number|null}[]}` |
 | GET | `/clusters/{id}` | – | `{cluster: Cluster, live: LiveState}` |
-| PATCH | `/clusters/{id}/config` | `{name?, greenhouses?: {no,name,enabled}[], dosing_pairs?: {no,name,enabled}[], thresholds?: Partial<Thresholds>, floats?, telemetry?}` | `CommandResult` (bumps config_version, sends set_config) |
+| PATCH | `/clusters/{id}/config` | `{name?, greenhouses?: {no,name,enabled}[], dosing_pairs?: {no,name,enabled}[], thresholds?: Partial<Thresholds>, floats?, telemetry?, circulation?: {enabled, recipe_id, rest_s, from_min, to_min}}` | `CommandResult` (bumps config_version, sends set_config) |
 | POST | `/clusters/{id}/run-now` | `{greenhouse_no, recipe_id}` | `CommandResult` with `job_id` (the job row is created as `manual`) |
 | POST | `/clusters/{id}/stop` | – | `CommandResult` |
 | POST | `/clusters/{id}/reset-fault` | – | `CommandResult` |
@@ -91,7 +102,7 @@ type ServerState = { device_id: string; cluster_id: number|null; online: boolean
 
 ## WebSocket `/api/v1/ws`
 
-Cookie auth (or `?token=$ADMIN_TOKEN`). After connecting, the client sends:
+Cookie auth. A tenant user only ever receives its tenant's farms (no `device_pending`, no alarms of unassigned devices), whatever it subscribes to; farms handed to the tenant after connect show after a reconnect. After connecting, the client sends:
 ```json
 {"op":"subscribe","farm_id":1}        // or {"op":"subscribe","cluster_id":3}; repeatable; {"op":"unsubscribe",...}
 ```

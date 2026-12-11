@@ -8,6 +8,7 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"net/http/cookiejar"
 	"strings"
 	"time"
 
@@ -15,10 +16,12 @@ import (
 	"ferti/pkg/protocol"
 )
 
-var httpClient = &http.Client{Timeout: 5 * time.Second}
+var jar, _ = cookiejar.New(nil)
+var httpClient = &http.Client{Timeout: 5 * time.Second, Jar: jar}
 
 // apiDo calls the backend. A nil body sends no payload; out may be nil.
-func (d *Device) apiDo(ctx context.Context, method, path string, body, out any, bearer bool) error {
+// auth logs in as the superadmin first when the cookie jar has no session yet.
+func (d *Device) apiDo(ctx context.Context, method, path string, body, out any, auth bool) error {
 	var rd io.Reader
 	if body != nil {
 		b, err := json.Marshal(body)
@@ -32,8 +35,11 @@ func (d *Device) apiDo(ctx context.Context, method, path string, body, out any, 
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	if bearer {
-		req.Header.Set("Authorization", "Bearer "+d.cfg.AdminToken)
+	if auth && len(jar.Cookies(req.URL)) == 0 {
+		login := map[string]string{"username": d.cfg.AdminUser, "password": d.cfg.AdminPass}
+		if err := d.apiDo(ctx, http.MethodPost, "/api/v1/auth/login", login, nil, false); err != nil {
+			return err
+		}
 	}
 	resp, err := httpClient.Do(req)
 	if err != nil {
@@ -123,8 +129,8 @@ func (d *Device) comparePoller(ctx context.Context) {
 		case <-t.C:
 		}
 		now := d.clock.Now()
-		if d.cfg.AdminToken == "" {
-			d.compare.Store(&simapi.Compare{Error: "no ADMIN_TOKEN", CheckedAt: protocol.T(now)})
+		if d.cfg.AdminUser == "" {
+			d.compare.Store(&simapi.Compare{Error: "no ADMIN_USER", CheckedAt: protocol.T(now)})
 			continue
 		}
 		cctx, cancel := context.WithTimeout(ctx, 900*time.Millisecond)
@@ -203,8 +209,8 @@ func (d *Device) runNowServer(req simapi.RunNowServerReq) simapi.Result {
 	if req.GreenhouseNo < 1 || req.GreenhouseNo > 5 {
 		return fail(protocol.ReasonInvalidGreenhouse)
 	}
-	if d.cfg.AdminToken == "" {
-		return fail("no ADMIN_TOKEN")
+	if d.cfg.AdminUser == "" {
+		return fail("no ADMIN_USER")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()

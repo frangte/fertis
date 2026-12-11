@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -80,5 +81,38 @@ func TestQueueDropsOldestTelemetryOnly(t *testing.T) {
 	}
 	if c.enqueue(outMsg{b: []byte("x")}) {
 		t.Fatal("expected cut-off past hard cap")
+	}
+}
+
+func TestScopedClientSeesOnlyItsFarms(t *testing.T) {
+	h := NewHub(slog.New(slog.NewTextHandler(io.Discard, nil)), nil)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { h.Serve(w, r, map[int64]bool{1: true}) }))
+	defer srv.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.CloseNow()
+	// Subscribing to another tenant's farm must not leak it.
+	for _, f := range []int{1, 2} {
+		if err := wsjson.Write(ctx, conn, map[string]any{"op": "subscribe", "farm_id": f}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	time.Sleep(100 * time.Millisecond)
+
+	h.Publish(Msg{Type: TypeTelemetry, FarmID: i64(2), ClusterID: i64(20), DeviceID: "other"})
+	h.Publish(Msg{Type: TypeDevicePending, DeviceID: "new"})
+	h.Publish(Msg{Type: TypeAlarm, DeviceID: "unassigned"})
+	h.Publish(Msg{Type: TypeTelemetry, FarmID: i64(1), ClusterID: i64(10), DeviceID: "mine"})
+
+	var m Msg
+	if err := wsjson.Read(ctx, conn, &m); err != nil {
+		t.Fatal(err)
+	}
+	if m.DeviceID != "mine" {
+		t.Fatalf("scoped client got %+v", m)
 	}
 }

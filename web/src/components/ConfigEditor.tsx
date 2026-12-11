@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { api } from '../api/client'
 import type { Cluster } from '../api/types'
@@ -14,6 +14,9 @@ const DEFAULTS: Record<string, number> = {
 
 type Row = { no: number; name: string; enabled: boolean }
 
+const toHM = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+const toMin = (s: string) => { const [h, m] = s.split(':').map(Number); return h * 60 + m }
+
 /** Edit cluster name, greenhouse/pair names + enabled, thresholds; PATCH sends set_config and shows the ack. */
 export function ConfigEditor({ cluster }: { cluster: Cluster }) {
   const { t } = useTranslation()
@@ -24,6 +27,12 @@ export function ConfigEditor({ cluster }: { cluster: Cluster }) {
     cluster.config?.dosing_pairs?.find((p) => p.no === no) ?? { no, name: '', enabled: true }))
   const [th, setTh] = useState<Record<string, string>>(() =>
     Object.fromEntries(Object.keys(DEFAULTS).map((k) => [k, String(cluster.config?.thresholds?.[k] || DEFAULTS[k])])))
+  const ci = cluster.config?.circulation
+  const [circ, setCirc] = useState({
+    enabled: ci?.enabled ?? false, recipe: String(ci?.recipe_id ?? ''), rest: String((ci?.rest_s ?? 26 * 60) / 60),
+    allDay: (ci?.from_min ?? 0) === (ci?.to_min ?? 0), from: toHM(ci?.from_min || 6 * 60), to: toHM(ci?.to_min || 18 * 60),
+  })
+  const recipes = useQuery({ queryKey: ['recipes', cluster.farm_id], queryFn: () => api.recipes(cluster.farm_id) })
 
   const m = useMutation({
     mutationFn: () => api.patchConfig(cluster.id, {
@@ -31,6 +40,10 @@ export function ConfigEditor({ cluster }: { cluster: Cluster }) {
       greenhouses: ghs.map((g) => ({ ...g, name: g.name.trim() })),
       dosing_pairs: pairs.map((p) => ({ ...p, name: p.name.trim() })),
       thresholds: Object.fromEntries(Object.entries(th).map(([k, v]) => [k, Number(v)])),
+      circulation: {
+        enabled: circ.enabled, recipe_id: circ.recipe ? Number(circ.recipe) : undefined, rest_s: Math.round(Number(circ.rest) * 60),
+        from_min: circ.allDay ? 0 : toMin(circ.from), to_min: circ.allDay ? 0 : toMin(circ.to),
+      },
     }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['cluster', cluster.id] })
@@ -52,6 +65,43 @@ export function ConfigEditor({ cluster }: { cluster: Cluster }) {
         <RowTable title={t('config.greenhouses')} rows={ghs} onChange={setGhs} idPrefix="gh" />
         <RowTable title={t('config.pairs')} rows={pairs} onChange={setPairs} idPrefix="pair" />
       </div>
+
+      <fieldset>
+        <legend className="mb-1 font-medium">{t('config.circ.title')}</legend>
+        <p className="mb-2 text-xs text-slate-500">{t('config.circ.hint')}</p>
+        <div className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" className="h-4 w-4 accent-emerald-700" checked={circ.enabled} onChange={(e) => setCirc({ ...circ, enabled: e.target.checked })} />
+            {t('config.circ.enabled')}
+          </label>
+          <div>
+            <label className="label" htmlFor="circ-recipe">{t('config.circ.recipe')}</label>
+            <select id="circ-recipe" className="input" required={circ.enabled} value={circ.recipe} onChange={(e) => setCirc({ ...circ, recipe: e.target.value })}>
+              <option value="">—</option>
+              {recipes.data?.items.map((r) => (
+                <option key={r.id} value={r.id}>{r.name} · {t('config.circ.run', { m: +((r.pre_s + r.dose_s + r.flush_s) / 60).toFixed(1) })}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="label" htmlFor="circ-rest">{t('config.circ.rest')}</label>
+            <input id="circ-rest" className="input" type="number" min={0} step="any" required value={circ.rest} onChange={(e) => setCirc({ ...circ, rest: e.target.value })} />
+          </div>
+          <div className="space-y-1">
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" className="h-4 w-4 accent-emerald-700" checked={circ.allDay} onChange={(e) => setCirc({ ...circ, allDay: e.target.checked })} />
+              {t('config.circ.allDay')}
+            </label>
+            {!circ.allDay && (
+              <div className="flex items-center gap-1">
+                <input aria-label={t('config.circ.from')} className="input" type="time" required value={circ.from} onChange={(e) => setCirc({ ...circ, from: e.target.value })} />
+                <span>–</span>
+                <input aria-label={t('config.circ.to')} className="input" type="time" required value={circ.to} onChange={(e) => setCirc({ ...circ, to: e.target.value })} />
+              </div>
+            )}
+          </div>
+        </div>
+      </fieldset>
 
       <fieldset>
         <legend className="mb-2 font-medium">{t('config.thresholds')}</legend>

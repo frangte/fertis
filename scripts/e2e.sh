@@ -6,6 +6,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 set -a; [ -f .env ] && . ./.env; set +a
+# The e2e client and its sims log in as this superadmin (created or reset here).
+printf '%s\n' "$ADMIN_PASS" | go run ./cmd/server setuser -username "$ADMIN_USER"
 go build -o bin/simdevice ./cmd/simdevice
 go build -o bin/e2e ./cmd/e2e
 # caffeinate: a sleeping laptop pauses the sims and breaks real-time checks.

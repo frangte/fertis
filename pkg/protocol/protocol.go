@@ -472,6 +472,37 @@ type DeviceConfig struct {
 	Floats        map[string]int  `json:"floats,omitempty"` // "DI6" → tank no 1..10
 	Thresholds    Thresholds      `json:"thresholds"`
 	Telemetry     TelemetryCfg    `json:"telemetry"`
+	Circulation   CirculationCfg  `json:"circulation"`
+}
+
+// CircJobPrefix marks the device's own circulation runs; they have no row in
+// the server's jobs table.
+const CircJobPrefix = "circ-"
+
+// CirculationCfg: while idle, the device runs Job (a recipe: pre, dose, flush)
+// on its enabled greenhouses in turn; each greenhouse then rests rest_s.
+// Scheduled jobs go first.
+type CirculationCfg struct {
+	Enabled    bool         `json:"enabled"`
+	RecipeID   int64        `json:"recipe_id,omitempty"` // server side; the server sends the recipe as Job
+	Job        *ScheduleJob `json:"job,omitempty"`       // job_id, start_at and greenhouse unused
+	RestS      int          `json:"rest_s"`
+	FromMin    int          `json:"from_min"`               // local window start, minutes after midnight
+	ToMin      int          `json:"to_min"`                 // window end (exclusive); from_min == to_min = all day
+	UTCOffsetS int          `json:"utc_offset_s,omitempty"` // set by the server from the farm timezone
+}
+
+// InWindow reports whether t falls in the daily local window (it may wrap midnight).
+func (c CirculationCfg) InWindow(t time.Time) bool {
+	if c.FromMin == c.ToMin {
+		return true
+	}
+	l := t.UTC().Add(time.Duration(c.UTCOffsetS) * time.Second)
+	m := l.Hour()*60 + l.Minute()
+	if c.FromMin < c.ToMin {
+		return m >= c.FromMin && m < c.ToMin
+	}
+	return m >= c.FromMin || m < c.ToMin
 }
 
 // Cmd is one flat message; which fields are set depends on Type.

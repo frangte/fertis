@@ -9,7 +9,8 @@
     "recipes": "Recipes",
     "jobs": "Job history",
     "alarms": "Alarms",
-    "logout": "Log out"
+    "logout": "Log out",
+    "admin": "Admin"
   },
   "ws": {
     "open": "Live",
@@ -29,5 +30,31 @@
     "loading": "Loading…",
     "error": "Error: {{msg}}",
     "none": "—"
+  },
+  "apiError": {
+    "forbidden": "You are not allowed to do this"
+  },
+  "admin": {
+    "tenants": "Customers",
+    "tenantsHint": "Hand a farm to a customer with \"Edit farm\" on the Overview page.",
+    "tenant": "Customer",
+    "noTenant": "— Not assigned —",
+    "pickTenant": "Pick a customer",
+    "tenantName": "Customer name",
+    "addTenant": "Add customer",
+    "noTenants": "No customers yet.",
+    "noFarms": "No farms yet",
+    "users": "Accounts",
+    "addUser": "Add account",
+    "role": "Role",
+    "roles": {
+      "superadmin": "System admin",
+      "admin": "Customer admin",
+      "member": "Member (view only)"
+    },
+    "setPassword": "Change password",
+    "setPasswordFor": "Change password — {{name}}",
+    "newPassword": "New password (≥ 8 chars)",
+    "deleteConfirm": "Delete account {{name}}?"
   }
 }

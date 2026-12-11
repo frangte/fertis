@@ -4,6 +4,7 @@ sql:
     # 00002 holds Timescale policies/cagg only; sqlc reads the plain schema.
     schema:
       - migrations/00001_init.sql
+      - migrations/00003_tenants_users.sql
       - migrations/00004_drop_max_concurrent_pumps.sql
     queries: internal/server/store/queries
     gen:

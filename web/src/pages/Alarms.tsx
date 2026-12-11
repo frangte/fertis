@@ -8,6 +8,7 @@ import { FarmSelect, useFarm } from '../components/FarmSelect'
 import { SeverityBadge } from '../components/Badge'
 import { Dialog } from '../components/Dialog'
 import { ConfirmDialog } from '../components/ConfirmDialog'
+import { useMe } from '../components/useMe'
 import { CmdOutcome } from '../components/CmdOutcome'
 import { codeLabel, dateTime, errorText } from '../format'
 import { useSubscription } from '../live/ws'
@@ -17,6 +18,7 @@ const SEVERITIES: Severity[] = ['critical', 'high', 'medium', 'low']
 
 export function Alarms() {
   const { t } = useTranslation()
+  const { canWrite } = useMe()
   const qc = useQueryClient()
   const { farm } = useFarm()
   useSubscription(farm ? { farm_id: farm.id } : null) // alarm messages → refetch
@@ -79,7 +81,7 @@ export function Alarms() {
               {a.acked_at && <p className="text-xs text-emerald-700">{t('alarms.acked', { at: dateTime(a.acked_at) })}{a.ack_note ? ` — ${a.ack_note}` : ''}</p>}
             </div>
             <div className="flex gap-2">
-              {a.cluster_id != null && latchedClusters.has(a.cluster_id) && a.latched && !a.cleared_at && (
+              {canWrite && a.cluster_id != null && latchedClusters.has(a.cluster_id) && a.latched && !a.cleared_at && (
                 <button className="btn bg-red-600 py-1 text-white hover:bg-red-700" onClick={() => setResetting(a.cluster_id)}>↺ {t('alarms.resetCluster')}</button>
               )}
               {!a.acked_at && <button className="btn-primary py-1" onClick={() => setAcking(a)}>{t('alarms.ack')}</button>}

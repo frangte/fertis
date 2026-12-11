@@ -120,8 +120,9 @@ func (s *Service) ClearLatched(ctx context.Context, deviceID string) error {
 	return err
 }
 
-func (s *Service) Ack(ctx context.Context, id int64, note string) (model.Alarm, error) {
-	row, err := s.Q.AckAlarm(ctx, store.AckAlarmParams{ID: id, AckNote: note})
+// Ack acknowledges an alarm; a non-nil tenant limits it to that tenant's alarms (else ErrNoRows).
+func (s *Service) Ack(ctx context.Context, id int64, note string, tenant *int64) (model.Alarm, error) {
+	row, err := s.Q.AckAlarm(ctx, store.AckAlarmParams{ID: id, AckNote: note, TenantID: tenant})
 	if err != nil {
 		return row, err
 	}

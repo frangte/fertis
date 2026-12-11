@@ -13,6 +13,7 @@ RETURNING *;
 UPDATE farms
 SET name                 = COALESCE(sqlc.narg(name), name),
     address              = COALESCE(sqlc.narg(address), address),
-    timezone             = COALESCE(sqlc.narg(timezone), timezone)
+    timezone             = COALESCE(sqlc.narg(timezone), timezone),
+    tenant_id            = COALESCE(sqlc.narg(tenant_id), tenant_id)
 WHERE id = sqlc.arg(id)
 RETURNING *;

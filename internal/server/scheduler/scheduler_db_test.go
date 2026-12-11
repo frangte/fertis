@@ -228,7 +228,7 @@ func TestAlarmDedupeClearDB(t *testing.T) {
 			t.Fatal("reset_fault cleared a warning")
 		}
 	}
-	acked, err := e.alerts.Ack(e.ctx, a1.ID, "đã kiểm tra")
+	acked, err := e.alerts.Ack(e.ctx, a1.ID, "đã kiểm tra", nil)
 	if err != nil || acked.AckedAt == nil || acked.AckNote != "đã kiểm tra" {
 		t.Fatalf("ack: %+v %v", acked, err)
 	}

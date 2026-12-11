@@ -1,0 +1,484 @@
+{
+  "schemaVersion": 1,
+  "ok": false,
+  "command": "finalize",
+  "status": "skipped",
+  "type": "architecture",
+  "quality": "showcase",
+  "startedAt": "2026-12-09T16:43:23.327Z",
+  "specification": {
+    "path": "/Users/nakhoa/workspaces/smartfarm/xseed/.archify/architecture-ferti-20261209-234323/candidate.json",
+    "sha256": "8b45120777a47d745e0e6388c9b64d54a5385ab3e73e48c869a547327d463eff",
+    "bytes": 5483
+  },
+  "artifact": {
+    "path": "/Users/nakhoa/workspaces/smartfarm/xseed/.archify/architecture-ferti-20261209-234323/ferti-architecture.html",
+    "sha256": "2ee0c6be8c5ece5ee92b0725198eff8b797a3dc70df84dd44fdd3ac7b13e89eb",
+    "bytes": 976049
+  },
+  "stages": {
+    "validate": {
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": null,
+      "execution": "embedded-in-deliver",
+      "command": [
+        "/Users/nakhoa/.nvm/versions/node/v22.20.0/bin/node",
+        "/Users/nakhoa/.vddhub-personal/skills/archify/bin/archify.mjs",
+        "deliver",
+        "architecture",
+        "/Users/nakhoa/workspaces/smartfarm/xseed/.archify/architecture-ferti-20261209-234323/candidate.json",
+        "/Users/nakhoa/workspaces/smartfarm/xseed/.archify/architecture-ferti-20261209-234323/ferti-architecture.html",
+        "--quality",
+        "showcase",
+        "--json"
+      ],
+      "receipt": {
+        "schemaVersion": 1,
+        "ok": true,
+        "command": "validate",
+        "specification": {
+          "sha256": "8b45120777a47d745e0e6388c9b64d54a5385ab3e73e48c869a547327d463eff",
+          "bytes": 5483
+        },
+        "validation": {
+          "checksPassed": 9,
+          "checkCount": 9,
+          "compositionProfile": "showcase",
+          "compositionStatus": "pass",
+          "errors": 0,
+          "warnings": 0
+        }
+      }
+    },
+    "deliver": {
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 9463,
+      "command": [
+        "/Users/nakhoa/.nvm/versions/node/v22.20.0/bin/node",
+        "/Users/nakhoa/.vddhub-personal/skills/archify/bin/archify.mjs",
+        "deliver",
+        "architecture",
+        "/Users/nakhoa/workspaces/smartfarm/xseed/.archify/architecture-ferti-20261209-234323/candidate.json",
+        "/Users/nakhoa/workspaces/smartfarm/xseed/.archify/architecture-ferti-20261209-234323/ferti-architecture.html",
+        "--quality",
+        "showcase",
+        "--json"
+      ],
+      "receipt": {
+        "schemaVersion": 1,
+        "receiptId": "751a4580-455b-4f6c-ab97-26a3985b3c7c",
+        "ok": true,
+        "command": "deliver",
+        "type": "architecture",
+        "input": "/Users/nakhoa/workspaces/smartfarm/xseed/.archify/architecture-ferti-20261209-234323/candidate.json",
+        "output": "/Users/nakhoa/workspaces/smartfarm/xseed/.archify/architecture-ferti-20261209-234323/ferti-architecture.html",
+        "specification": {
+          "sha256": "8b45120777a47d745e0e6388c9b64d54a5385ab3e73e48c869a547327d463eff",
+          "bytes": 5483
+        },
+        "artifact": {
+          "sha256": "2ee0c6be8c5ece5ee92b0725198eff8b797a3dc70df84dd44fdd3ac7b13e89eb",
+          "bytes": 976049
+        },
+        "validation": {
+          "checksPassed": 9,
+          "checkCount": 9,
+          "compositionProfile": "showcase",
+          "compositionStatus": "pass",
+          "errors": 0,
+          "warnings": 0
+        },
+        "update": {
+          "status": "unavailable",
+          "installedVersion": null,
+          "availableVersion": null,
+          "releaseNotes": null,
+          "checkedAt": null,
+          "source": null,
+          "noticeRequired": false,
+          "noticeText": null,
+          "reason": "disabled"
+        }
+      }
+    },
+    "check": {
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 166,
+      "command": [
+        "/Users/nakhoa/.nvm/versions/node/v22.20.0/bin/node",
+        "/Users/nakhoa/.vddhub-personal/skills/archify/bin/archify.mjs",
+        "check",
+        "/Users/nakhoa/workspaces/smartfarm/xseed/.archify/architecture-ferti-20261209-234323/ferti-architecture.html",
+        "--require-provenance"
+      ],
+      "receipt": {
+        "ok": true,
+        "file": "/Users/nakhoa/workspaces/smartfarm/xseed/.archify/architecture-ferti-20261209-234323/ferti-architecture.html",
+        "artifact": {
+          "sha256": "2ee0c6be8c5ece5ee92b0725198eff8b797a3dc70df84dd44fdd3ac7b13e89eb",
+          "bytes": 976049
+        },
+        "checks": [
+          {
+            "name": "single_svg",
+            "ok": true,
+            "details": [
+              "found 1 <svg> block(s)"
+            ]
+          },
+          {
+            "name": "finite_svg",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "orthogonal_arrows",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "label_route_clearance",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "relationship_crossings",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "relationship_corridors",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "container_border_runs",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "route_rhythm",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "legend_clearance",
+            "ok": true,
+            "details": []
+          }
+        ],
+        "composition": {
+          "schemaVersion": 1,
+          "profile": "showcase",
+          "status": "pass",
+          "summary": {
+            "errors": 0,
+            "warnings": 0
+          },
+          "metrics": {
+            "properCrossings": 0,
+            "resolvedCrossovers": 4,
+            "ambiguousCorridors": 0,
+            "arrowheadCollisions": 0,
+            "containerBorderRuns": 0,
+            "labelRouteClearanceIssues": 0,
+            "labelCanvasOverflowIssues": 0,
+            "minLabelRouteClearance": 12.3,
+            "desktopReadabilityIssues": 0,
+            "viewportHeightIssues": 0,
+            "minProjectedNodeTextPx": 7.693014705882352,
+            "maxBends": 4,
+            "routesOverSuggestedBends": 1,
+            "maxStretch": 1.13,
+            "routesOverSuggestedStretch": 0,
+            "minSegmentPx": 16,
+            "minInteriorSegmentPx": 89,
+            "shortSegmentCount": 0,
+            "shortEndpointSegmentCount": 0,
+            "shortInteriorSegmentCount": 0,
+            "microSegmentCount": 0
+          },
+          "suggestedLimits": {
+            "bendsPerRelationship": 2,
+            "stretch": 1.35,
+            "segmentPx": 16,
+            "microSegmentPx": 8
+          },
+          "routeReview": {
+            "crossings": [
+              {
+                "left": {
+                  "id": "ws-push",
+                  "from": "ws",
+                  "to": "webui",
+                  "label": "WS push",
+                  "collectionIndex": 2,
+                  "artifactIndex": 3
+                },
+                "right": {
+                  "id": "mqtt-hook",
+                  "from": "emqx",
+                  "to": "hook",
+                  "label": "HTTP auth / ACL",
+                  "collectionIndex": 9,
+                  "artifactIndex": 10
+                },
+                "point": [
+                  829,
+                  933
+                ]
+              },
+              {
+                "left": {
+                  "id": "ws-push",
+                  "from": "ws",
+                  "to": "webui",
+                  "label": "WS push",
+                  "collectionIndex": 2,
+                  "artifactIndex": 3
+                },
+                "right": {
+                  "id": "simui-hub",
+                  "from": "simui",
+                  "to": "hub",
+                  "label": "REST + /ws",
+                  "collectionIndex": 22,
+                  "artifactIndex": 23
+                },
+                "point": [
+                  548,
+                  260
+                ]
+              },
+              {
+                "left": {
+                  "id": "api-cmd",
+                  "from": "api",
+                  "to": "bus",
+                  "label": "run-now · stop · reset",
+                  "collectionIndex": 3,
+                  "artifactIndex": 4
+                },
+                "right": {
+                  "id": "mqtt-ingest",
+                  "from": "emqx",
+                  "to": "ingest",
+                  "label": "shared subs",
+                  "collectionIndex": 8,
+                  "artifactIndex": 9
+                },
+                "point": [
+                  331.1,
+                  1038
+                ]
+              },
+              {
+                "left": {
+                  "id": "ingest-db",
+                  "from": "ingest",
+                  "to": "tsdb",
+                  "label": "batched writes",
+                  "collectionIndex": 11,
+                  "artifactIndex": 12
+                },
+                "right": {
+                  "id": "alert-ws",
+                  "from": "alert",
+                  "to": "ws",
+                  "label": "alarm",
+                  "collectionIndex": 15,
+                  "artifactIndex": 16
+                },
+                "point": [
+                  447.6,
+                  1302
+                ]
+              }
+            ],
+            "crowdedSides": [
+              {
+                "node": "bus",
+                "label": "Command bus",
+                "side": "left",
+                "relationships": 4,
+                "sidePx": 60,
+                "neededPx": 74
+              }
+            ],
+            "detours": [
+              {
+                "relationship": {
+                  "id": "ws-push",
+                  "from": "ws",
+                  "to": "webui",
+                  "label": "WS push",
+                  "collectionIndex": 2,
+                  "artifactIndex": 3
+                },
+                "bends": 4,
+                "stretch": 1.13
+              }
+            ]
+          },
+          "leadingSpace": {
+            "measured": true,
+            "emptyTopPx": 48,
+            "emptyTopRatio": 0.032,
+            "occupiedTop": 48,
+            "viewBoxTop": 0,
+            "canvasHeight": 1516,
+            "typicalNodeHeight": 60,
+            "reviewSuggested": false
+          },
+          "desktopReadability": {
+            "budgetBasis": "legacy-930",
+            "readerContract": "declared-wide-v1",
+            "availableDiagramWidth": 930,
+            "actualBudgetPx": 930,
+            "limit": "legacy",
+            "requestedTargetPx": 7.5,
+            "requestedTargetMet": true,
+            "hardFloorPx": 6,
+            "hardFloorMet": true,
+            "minimumOwner": {
+              "kind": "boundary",
+              "id": null
+            },
+            "minimumSourceTextPx": 9,
+            "minimumProjectedTextPx": 7.693014705882352,
+            "semanticTextCount": 60
+          },
+          "issues": []
+        },
+        "provenance": "current",
+        "deliveryReceiptId": "751a4580-455b-4f6c-ab97-26a3985b3c7c"
+      }
+    },
+    "browser-check": {
+      "status": "skipped",
+      "exitCode": 2,
+      "durationMs": 22,
+      "command": [
+        "/Users/nakhoa/.nvm/versions/node/v22.20.0/bin/node",
+        "/Users/nakhoa/.vddhub-personal/skills/archify/bin/archify.mjs",
+        "browser-check",
+        "/Users/nakhoa/workspaces/smartfarm/xseed/.archify/architecture-ferti-20261209-234323/ferti-architecture.html",
+        "--json",
+        "--require-provenance"
+      ],
+      "execution": "in-process",
+      "receipt": {
+        "schemaVersion": 1,
+        "ok": false,
+        "command": "browser-check",
+        "evidenceKind": "automated-browser",
+        "status": "skipped",
+        "visualReview": "not-requested",
+        "provenance": "current",
+        "deliveryReceiptId": "751a4580-455b-4f6c-ab97-26a3985b3c7c",
+        "artifact": {
+          "path": "/Users/nakhoa/workspaces/smartfarm/xseed/.archify/architecture-ferti-20261209-234323/ferti-architecture.html",
+          "sha256": "2ee0c6be8c5ece5ee92b0725198eff8b797a3dc70df84dd44fdd3ac7b13e89eb",
+          "bytes": 976049
+        },
+        "state": {
+          "detail": "read",
+          "motion": "still"
+        },
+        "chrome": {
+          "status": "unavailable",
+          "executable": null
+        },
+        "diagnostics": [
+          {
+            "code": "viewer/chrome-unavailable",
+            "severity": "warning",
+            "message": "No supported browser found. Install Chrome/Chromium (or Microsoft Edge), or set ARCHIFY_CHROME to its executable path.",
+            "subject": {
+              "artifact": "/Users/nakhoa/workspaces/smartfarm/xseed/.archify/architecture-ferti-20261209-234323/ferti-architecture.html"
+            },
+            "evidence": {
+              "executable": null
+            },
+            "supportedFixes": [
+              "set ARCHIFY_CHROME to a Chrome/Chromium executable (or Microsoft Edge) and rerun browser-check"
+            ]
+          }
+        ],
+        "containment": {
+          "status": "skipped",
+          "policy": "fit-or-reader-declared-readable-vertical-scroll",
+          "viewports": []
+        },
+        "themeStates": {
+          "status": "skipped",
+          "viewports": []
+        },
+        "readability": {
+          "status": "skipped",
+          "minimumProjectedNodeTextPx": 6,
+          "viewports": []
+        },
+        "viewerChrome": {
+          "status": "skipped",
+          "viewports": []
+        },
+        "captures": {
+          "status": "not-requested",
+          "screenshots": [],
+          "contactSheet": null
+        },
+        "sidecars": {
+          "receipt": "ferti-architecture.browser-check.json",
+          "files": []
+        },
+        "error": "No supported browser found. Install Chrome/Chromium (or Microsoft Edge), or set ARCHIFY_CHROME to its executable path."
+      }
+    }
+  },
+  "browserCheck": {
+    "requested": true,
+    "ran": false
+  },
+  "diagnostics": [
+    {
+      "code": "viewer/chrome-unavailable",
+      "severity": "warning",
+      "message": "No supported browser found. Install Chrome/Chromium (or Microsoft Edge), or set ARCHIFY_CHROME to its executable path.",
+      "subject": {
+        "artifact": "/Users/nakhoa/workspaces/smartfarm/xseed/.archify/architecture-ferti-20261209-234323/ferti-architecture.html"
+      },
+      "evidence": {
+        "executable": null
+      },
+      "supportedFixes": [
+        "set ARCHIFY_CHROME to a Chrome/Chromium executable (or Microsoft Edge) and rerun browser-check"
+      ]
+    }
+  ],
+  "evidence": {
+    "receipt": "/Users/nakhoa/workspaces/smartfarm/xseed/.archify/architecture-ferti-20261209-234323/ferti-architecture.finalize.json",
+    "summaryReceipt": "/Users/nakhoa/workspaces/smartfarm/xseed/.archify/architecture-ferti-20261209-234323/ferti-architecture.finalize-summary.json",
+    "browserCheckReceipt": "/Users/nakhoa/workspaces/smartfarm/xseed/.archify/architecture-ferti-20261209-234323/ferti-architecture.browser-check.json"
+  },
+  "visualReview": "not-requested",
+  "failedStage": "browser-check",
+  "finishedAt": "2026-12-09T16:43:33.103Z",
+  "durationMs": 9775,
+  "update": {
+    "status": "update_available",
+    "installedVersion": "3.3.2",
+    "availableVersion": "3.3.5",
+    "releaseNotes": "https://github.com/tt-a1i/archify/releases/tag/v3.3.5",
+    "severity": "normal",
+    "summary": "Fixes the macOS Chrome disk leak in visual-check, speeds up Architecture routing ~28%, adds Thai locale, and ships Light-DOM Explainer and layout updates.",
+    "checkedAt": "2026-12-09T16:43:23.405Z",
+    "source": "network",
+    "noticeRequired": true,
+    "noticeText": "Archify update: 3.3.2 → 3.3.5. A newer release is available. Release notes: https://github.com/tt-a1i/archify/releases/tag/v3.3.5. Would you like me to update Archify?",
+    "eventKey": "archify@sha256:9bd02384334090925b39bd08475b08853969c123bd8d120e85eefcc11c903277"
+  }
+}

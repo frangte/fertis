@@ -80,6 +80,7 @@ type Farm struct {
 	Address   string    `json:"address"`
 	Timezone  string    `json:"timezone"`
 	CreatedAt time.Time `json:"created_at"`
+	TenantID  *int64    `json:"tenant_id"`
 }
 
 type Greenhouse struct {
@@ -154,4 +155,19 @@ type Telemetry struct {
 	State        string    `json:"state"`
 	JobID        *string   `json:"job_id"`
 	Replayed     bool      `json:"replayed"`
+}
+
+type Tenant struct {
+	ID        int64     `json:"id"`
+	Name      string    `json:"name"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type User struct {
+	ID           int64     `json:"id"`
+	Username     string    `json:"username"`
+	PasswordHash string    `json:"password_hash"`
+	Role         string    `json:"role"`
+	TenantID     *int64    `json:"tenant_id"`
+	CreatedAt    time.Time `json:"created_at"`
 }

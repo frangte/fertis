@@ -3,7 +3,12 @@
 export type Severity = 'critical' | 'high' | 'medium' | 'low'
 export type JobState = 'planned' | 'synced' | 'running' | 'done' | 'failed' | 'missed' | 'interrupted' | 'cancelled'
 
-export interface Farm { id: number; name: string; address: string; timezone: string }
+export interface Farm { id: number; name: string; address: string; timezone: string; tenant_id?: number | null }
+
+export type Role = 'superadmin' | 'admin' | 'member'
+export interface Me { id: number; username: string; role: Role; tenant: { id: number; name: string } | null }
+export interface Tenant { id: number; name: string; created_at: string }
+export interface User { id: number; username: string; role: Role; tenant_id: number | null; created_at: string }
 
 export interface Device {
   id: string; claim_state: 'pending' | 'assigned'; model: string; fw_version: string; greenhouses: number
@@ -24,7 +29,11 @@ export interface DeviceConfig {
   floats?: Record<string, number>
   thresholds: Thresholds
   telemetry: { running_ms: number; idle_ms: number }
+  circulation?: Circulation
 }
+
+/** Device-side cycle: the recipe runs on each enabled greenhouse in turn, each then rests rest_s. from_min == to_min = all day. */
+export interface Circulation { enabled: boolean; recipe_id?: number; rest_s: number; from_min: number; to_min: number }
 
 export interface Cluster {
   id: number; farm_id: number; device_id: string; name: string; config_version: number

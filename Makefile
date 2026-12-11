@@ -6,7 +6,7 @@ ID ?= sim-001
 -include .env
 export
 
-.PHONY: env up infra down migrate server web build-sim sim sims test e2e seed sqlc logs
+.PHONY: env up infra down migrate server superadmin web build-sim sim sims test e2e seed sqlc logs
 
 env:
 	@test -f .env || cp .env.example .env
@@ -25,6 +25,9 @@ migrate:
 
 server:
 	go run ./cmd/server
+
+superadmin: ## create or reset superadmin ADMIN_USER/ADMIN_PASS (after the server has migrated the DB)
+	@printf '%s\n' "$(ADMIN_PASS)" | go run ./cmd/server setuser -username "$(ADMIN_USER)"
 
 web:
 	cd web && npm install && npm run dev

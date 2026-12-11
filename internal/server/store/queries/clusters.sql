@@ -47,3 +47,12 @@ GROUP BY a.cluster_id;
 -- name: CountOpenAlarmsByCluster :one
 SELECT count(*)::int FROM alarms
 WHERE cluster_id = $1 AND (cleared_at IS NULL OR acked_at IS NULL);
+
+-- name: BumpConfigForRecipe :many
+-- Clusters whose circulation runs this recipe must get it again (set_config).
+UPDATE clusters SET config_version = config_version + 1
+WHERE (config -> 'circulation' ->> 'recipe_id')::bigint = sqlc.arg(recipe_id)::bigint
+RETURNING device_id, config_version;
+
+-- name: RecipeInCirculation :one
+SELECT EXISTS (SELECT 1 FROM clusters WHERE (config -> 'circulation' ->> 'recipe_id')::bigint = sqlc.arg(recipe_id)::bigint);

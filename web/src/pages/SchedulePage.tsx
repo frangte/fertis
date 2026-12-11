@@ -6,6 +6,7 @@ import type { Cluster, Recipe, Schedule } from '../api/types'
 import { FarmSelect, useFarm } from '../components/FarmSelect'
 import { Dialog } from '../components/Dialog'
 import { ConfirmDialog } from '../components/ConfirmDialog'
+import { useMe } from '../components/useMe'
 import { JobStateBadge } from '../components/Badge'
 import { dayHm, errorText, hm } from '../format'
 import { warningText } from '../scheduleWarnings'
@@ -16,6 +17,7 @@ const hhmm = (s: string) => s.slice(0, 5) // server may send HH:MM:SS
 
 export function SchedulePage() {
   const { t } = useTranslation()
+  const { canWrite } = useMe()
   const { farm } = useFarm()
   const fid = farm?.id
   useSubscription(fid ? { farm_id: fid } : null) // job_update → preview refresh
@@ -34,7 +36,7 @@ export function SchedulePage() {
       <div className="flex flex-wrap items-end gap-2">
         <FarmSelect />
         <h1 className="sr-only">{t('schedule.title')}</h1>
-        <button className="btn-primary ml-auto" disabled={!clusters.length} onClick={() => setEditing('new')}>+ {t('schedule.add')}</button>
+        {canWrite && <button className="btn-primary ml-auto" disabled={!clusters.length} onClick={() => setEditing('new')}>+ {t('schedule.add')}</button>}
       </div>
 
       <section className="card">
@@ -70,7 +72,7 @@ export function SchedulePage() {
                             .filter((s) => s.greenhouse_id === g.id && s.days_of_week.includes(d))
                             .sort((a, b) => a.start_time.localeCompare(b.start_time))
                             .map((s) => (
-                              <button key={s.id} onClick={() => setEditing(s)} title={recipeById.get(s.recipe_id)?.name}
+                              <button key={s.id} disabled={!canWrite} onClick={() => setEditing(s)} title={recipeById.get(s.recipe_id)?.name}
                                 className={`rounded-md px-1.5 py-0.5 text-left text-xs ${s.enabled ? 'bg-emerald-100 text-emerald-900 hover:bg-emerald-200' : 'bg-slate-100 text-slate-500 line-through'}`}>
                                 <span className="font-semibold tabular-nums">{hhmm(s.start_time)}</span>
                                 <span className="block truncate">{recipeById.get(s.recipe_id)?.name ?? `#${s.recipe_id}`}</span>

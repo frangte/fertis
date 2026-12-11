@@ -43,7 +43,7 @@ window.fetch = async (input, init) => {
   if (p === '/auth/login') return body.password === 'admin123' ? ((authed = true), json({ username: body.username })) : json({ error: { code: 'unauthorized', message: 'bad credentials' } }, 401)
   if (p === '/auth/logout') { authed = false; return new Response(null, { status: 204 }) }
   if (!authed) return json({ error: { code: 'unauthorized', message: 'login required' } }, 401)
-  if (p === '/me') return json({ username: 'admin' })
+  if (p === '/me') return json({ id: 1, username: 'admin', role: 'superadmin', tenant: null })
   if (p === '/farms' && m === 'GET') return json({ items: farms })
   if (p === '/farms' && m === 'POST') { const f = { id: farms.length + 1, address: '', timezone: 'Asia/Ho_Chi_Minh', ...body }; farms.push(f); return json(f) }
   let r = p.match(/^\/farms\/(\d+)$/)

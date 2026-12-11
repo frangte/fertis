@@ -32,6 +32,24 @@ func (s *Syncer) SendConfig(ctx context.Context, deviceID string, wait time.Dura
 		return model.CommandResult{}, fmt.Errorf("cluster %d config: %w", c.ID, err)
 	}
 	cfg.ConfigVersion = c.ConfigVersion
+	if ci := &cfg.Circulation; ci.Enabled {
+		rc, err := s.Q.GetRecipe(ctx, ci.RecipeID)
+		if err != nil {
+			return model.CommandResult{}, fmt.Errorf("cluster %d circulation recipe %d: %w", c.ID, ci.RecipeID, err)
+		}
+		ci.Job = &protocol.ScheduleJob{DosingPair: int(rc.DosingPair), PreS: int(rc.PreS), DoseS: int(rc.DoseS), FlushS: int(rc.FlushS),
+			ECMin: rc.EcMin, ECMax: rc.EcMax, PHMin: rc.PhMin, PHMax: rc.PhMax, StopOnEC: rc.StopOnEc}
+		farm, err := s.Q.GetFarm(ctx, c.FarmID)
+		if err != nil {
+			return model.CommandResult{}, err
+		}
+		loc, err := time.LoadLocation(farm.Timezone)
+		if err != nil {
+			return model.CommandResult{}, err
+		}
+		// shortcut: in a DST zone the device keeps the old offset until the next set_config.
+		_, ci.UTCOffsetS = time.Now().In(loc).Zone()
+	}
 	return s.Bus.Send(ctx, deviceID, protocol.Cmd{Type: protocol.CmdSetConfig, DeviceConfig: &cfg}, wait)
 }
 

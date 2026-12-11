@@ -4,7 +4,7 @@ import { createBrowserRouter, Navigate, RouterProvider } from 'react-router'
 import { QueryCache, QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import './i18n'
 import './index.css'
-import { api, ApiError } from './api/client'
+import { ApiError } from './api/client'
 import { Layout } from './components/Layout'
 import { Login } from './pages/Login'
 import { Overview } from './pages/Overview'
@@ -13,6 +13,8 @@ import { SchedulePage } from './pages/SchedulePage'
 import { Recipes } from './pages/Recipes'
 import { JobDetail, Jobs } from './pages/Jobs'
 import { Alarms } from './pages/Alarms'
+import { Admin } from './pages/Admin'
+import { meQuery } from './components/useMe'
 
 const queryClient = new QueryClient({
   queryCache: new QueryCache({
@@ -24,7 +26,7 @@ const queryClient = new QueryClient({
 })
 
 function RequireAuth({ children }: { children: ReactNode }) {
-  const me = useQuery({ queryKey: ['me'], queryFn: api.me, retry: false, staleTime: Infinity })
+  const me = useQuery(meQuery)
   if (me.isPending) return null
   if (me.isError) return <Navigate to="/login" replace />
   return children
@@ -42,6 +44,7 @@ const router = createBrowserRouter([
       { path: '/jobs', element: <Jobs /> },
       { path: '/jobs/:id', element: <JobDetail /> },
       { path: '/alarms', element: <Alarms /> },
+      { path: '/admin', element: <Admin /> },
       { path: '*', element: <Navigate to="/" replace /> },
     ],
   },
