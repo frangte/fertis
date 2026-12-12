@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "4ff3f561-2894-476c-8ec1-e4d301a433e5",
+  "status": "current",
+  "command": "deliver",
+  "type": "erd",
+  "input": "/Users/nakhoa/workspaces/smartfarm/xseed/.archify/erd-ferti-schema-20261211-143809/candidate.json",
+  "output": "/Users/nakhoa/workspaces/smartfarm/xseed/.archify/erd-ferti-schema-20261211-143809/ferti-schema.html",
+  "specification": {
+    "sha256": "457e99d83b2077bcfce3df05c37a84f86998105b6108039aea62fedbfed2dfd1",
+    "bytes": 17577
+  },
+  "artifact": {
+    "sha256": "c5203b75cc6964dccec713bdffae25c846e07fd777b144f03467058f9aef81e5",
+    "bytes": 1053723
+  }
+}

@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -26,37 +27,29 @@ func (s *Server) hello(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, resp)
 }
 
+// listDevices: every device with its product and the farm/cluster it was registered into.
 func (s *Server) listDevices(w http.ResponseWriter, r *http.Request) {
-	var rows []store.Device
-	var err error
-	if cs := r.URL.Query().Get("claim_state"); cs != "" {
-		rows, err = s.Q.ListDevicesByClaim(r.Context(), cs)
-	} else {
-		rows, err = s.Q.ListDevices(r.Context())
-	}
+	rows, err := s.Q.ListDeviceRows(r.Context())
 	if err != nil {
 		s.writeErr(w, err)
 		return
 	}
-	out := model.Items[model.Device]{Items: make([]model.Device, 0, len(rows))}
-	for _, d := range rows {
-		out.Items = append(out.Items, model.DeviceFrom(d))
-	}
-	writeJSON(w, http.StatusOK, out)
+	writeJSON(w, http.StatusOK, model.Items[store.ListDeviceRowsRow]{Items: rows})
 }
 
-func (s *Server) assign(w http.ResponseWriter, r *http.Request) {
-	var req provision.AssignReq
+func (s *Server) registerDevice(w http.ResponseWriter, r *http.Request) {
+	var req provision.RegisterReq
 	if err := decode(w, r, &req); err != nil {
 		s.writeErr(w, err)
 		return
 	}
-	c, err := s.Prov.Assign(r.Context(), chi.URLParam(r, "id"), req)
+	req.ID = strings.TrimSpace(req.ID)
+	c, err := s.Prov.Register(r.Context(), req)
 	if err != nil {
 		s.writeErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, c)
+	writeJSON(w, http.StatusCreated, c)
 }
 
 type serverState struct {

@@ -96,7 +96,7 @@ func (s *Server) listSchedules(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, err)
 		return
 	}
-	rows, err := s.Q.ListSchedules(r.Context(), store.ListSchedulesParams{ClusterID: cluster, FarmID: farm, TenantID: who(r.Context()).TenantID})
+	rows, err := s.Q.ListSchedules(r.Context(), store.ListSchedulesParams{ClusterID: cluster, FarmID: farm, ScopeFarmID: who(r.Context()).FarmID})
 	if err != nil {
 		s.writeErr(w, err)
 		return
@@ -108,7 +108,7 @@ func (s *Server) listSchedules(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-// scheduleParam loads the schedule from the URL; other tenants' schedules are 404.
+// scheduleParam loads the schedule from the URL; other farms' schedules are 404.
 func (s *Server) scheduleParam(r *http.Request) (store.Schedule, error) {
 	id, err := idParam(r)
 	if err != nil {

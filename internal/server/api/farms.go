@@ -14,7 +14,11 @@ type farmBody struct {
 	Name     *string `json:"name"`
 	Address  *string `json:"address"`
 	Timezone *string `json:"timezone"`
-	TenantID *int64  `json:"tenant_id"`
+	// Create only: the farm's first admin account, made in the same transaction.
+	Admin *struct {
+		Username string `json:"username"`
+		Password string `json:"password"`
+	} `json:"admin"`
 }
 
 func (b *farmBody) validate() error {
@@ -70,7 +74,35 @@ func (s *Server) createFarm(w http.ResponseWriter, r *http.Request) {
 	if b.Timezone != nil {
 		p.Timezone = *b.Timezone
 	}
-	f, err := s.Q.CreateFarm(r.Context(), p)
+	var admin store.CreateUserParams
+	if b.Admin != nil {
+		var err error
+		if admin.Username, err = validUsername(b.Admin.Username); err != nil {
+			s.writeErr(w, err)
+			return
+		}
+		if admin.PasswordHash, err = hashPassword(b.Admin.Password); err != nil {
+			s.writeErr(w, err)
+			return
+		}
+		admin.Role = roleAdmin
+	}
+	ctx := r.Context()
+	tx, err := s.Pool.Begin(ctx)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	defer tx.Rollback(ctx)
+	q := s.Q.WithTx(tx)
+	f, err := q.CreateFarm(ctx, p)
+	if err == nil && b.Admin != nil {
+		admin.FarmID = &f.ID
+		_, err = q.CreateUser(ctx, admin) // a taken username → 409, and the farm is rolled back
+	}
+	if err == nil {
+		err = tx.Commit(ctx)
+	}
 	if err != nil {
 		s.writeErr(w, err)
 		return
@@ -94,12 +126,12 @@ func (s *Server) updateFarm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f, err := s.Q.UpdateFarm(r.Context(), store.UpdateFarmParams{ID: id, Name: b.Name, Address: b.Address,
-		Timezone: b.Timezone, TenantID: b.TenantID})
+		Timezone: b.Timezone})
 	if err != nil {
 		s.writeErr(w, err)
 		return
 	}
-	s.Sched.Trigger() // pump limit / timezone may move jobs
+	s.Sched.Trigger() // a timezone change moves jobs
 	writeJSON(w, http.StatusOK, model.FarmFrom(f))
 }
 
@@ -158,6 +190,11 @@ func (s *Server) overview(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, err)
 		return
 	}
+	labels, err := s.Q.ListLabelsByFarm(ctx, id)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
 	counts, err := s.Q.CountOpenAlarmsByFarm(ctx, id)
 	if err != nil {
 		s.writeErr(w, err)
@@ -174,5 +211,5 @@ func (s *Server) overview(w http.ResponseWriter, r *http.Request) {
 		st := s.liveFor(c.DeviceID)
 		out = append(out, overviewCluster{Cluster: model.ClusterFrom(c, ghs), Live: st, OpenAlarms: open[c.ID], ActiveGreenhouseNo: activeGreenhouse(st)})
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"farm": model.FarmFrom(farm), "clusters": out})
+	writeJSON(w, http.StatusOK, map[string]any{"farm": model.FarmFrom(farm), "labels": labels, "clusters": out})
 }

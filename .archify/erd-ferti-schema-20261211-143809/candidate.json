@@ -1,0 +1,394 @@
+{
+  "schema_version": 1,
+  "diagram_type": "erd",
+  "meta": {
+    "title": "Ferti DB sau refactor: trang trại = tenant",
+    "locale": "vi",
+    "output": ".archify/erd-ferti-schema-20261211-143809/ferti-schema.html",
+    "quality_profile": "standard",
+    "views": [
+      {
+        "id": "tenancy",
+        "label": "Trang trại = tenant",
+        "focus": ["farms", "users", "labels", "tenants"],
+        "note": "Bỏ bảng tenants (nhà vườn). User gắn thẳng farm_id; label nhóm cụm trong 1 trang trại."
+      },
+      {
+        "id": "catalog",
+        "label": "Sản phẩm → thiết bị → cụm",
+        "focus": ["products", "product_firmware", "devices", "clusters"],
+        "note": "Superadmin nhập device (ID + product) trước khi giao; cụm được tạo cùng lúc trong trang trại."
+      },
+      {
+        "id": "dosing",
+        "label": "Lắp đặt & lịch châm",
+        "focus": ["clusters", "greenhouses", "recipes", "schedules", "jobs"],
+        "note": "Không đổi: recipe thuộc trang trại, lịch và job chạy trên cụm + nhà màng."
+      },
+      {
+        "id": "devicedata",
+        "label": "Dữ liệu thiết bị",
+        "focus": ["devices", "clusters", "commands", "alarms", "events", "telemetry"],
+        "note": "Không đổi. telemetry/events là time-series, chỉ lưu device_id dạng text, không có FK."
+      }
+    ]
+  },
+  "layout": { "mode": "grid" },
+  "entities": [
+    {
+      "id": "farms",
+      "label": "farms",
+      "sublabel": "trang trại = khách hàng",
+      "tag": "trang trại",
+      "change": "modified",
+      "row": 0,
+      "col": 0,
+      "attributes": [
+        { "name": "id", "type": "bigserial", "key": "pk" },
+        { "name": "name", "type": "text" },
+        { "name": "address", "type": "text" },
+        { "name": "timezone", "type": "text" },
+        { "name": "tenant_id", "type": "bigint", "key": "fk", "references": "tenants.id", "change": "removed" },
+        { "name": "created_at", "type": "timestamptz" }
+      ]
+    },
+    {
+      "id": "labels",
+      "label": "labels",
+      "sublabel": "nhóm cụm trong trang trại",
+      "tag": "trang trại",
+      "change": "added",
+      "row": 1,
+      "col": 0,
+      "attributes": [
+        { "name": "id", "type": "bigserial", "key": "pk" },
+        { "name": "farm_id", "type": "bigint", "key": "fk", "references": "farms.id" },
+        { "name": "name", "type": "text" }
+      ]
+    },
+    {
+      "id": "users",
+      "label": "users",
+      "tag": "trang trại",
+      "change": "modified",
+      "row": 2,
+      "col": 0,
+      "attributes": [
+        { "name": "id", "type": "bigserial", "key": "pk" },
+        { "name": "username", "type": "text", "key": "uk" },
+        { "name": "password_hash", "type": "text" },
+        { "name": "role", "type": "text" },
+        { "name": "farm_id", "type": "bigint", "key": "fk", "references": "farms.id", "change": "added" },
+        { "name": "tenant_id", "type": "bigint", "key": "fk", "references": "tenants.id", "change": "removed" },
+        { "name": "created_at", "type": "timestamptz" }
+      ]
+    },
+    {
+      "id": "tenants",
+      "label": "tenants",
+      "sublabel": "nhà vườn — xoá",
+      "tag": "trang trại",
+      "change": "removed",
+      "row": 3,
+      "col": 0,
+      "attributes": [
+        { "name": "id", "type": "bigserial", "key": "pk" },
+        { "name": "name", "type": "text" },
+        { "name": "created_at", "type": "timestamptz" }
+      ]
+    },
+    {
+      "id": "recipes",
+      "label": "recipes",
+      "tag": "lịch châm",
+      "row": 0,
+      "col": 1,
+      "attributes": [
+        { "name": "id", "type": "bigserial", "key": "pk" },
+        { "name": "farm_id", "type": "bigint", "key": "fk", "references": "farms.id" },
+        { "name": "name", "type": "text" },
+        { "name": "dosing_pair", "type": "smallint" },
+        { "name": "pre_s", "type": "int" },
+        { "name": "dose_s", "type": "int" },
+        { "name": "flush_s", "type": "int" },
+        { "name": "ec_min", "type": "double" },
+        { "name": "ec_max", "type": "double" },
+        { "name": "ph_min", "type": "double" },
+        { "name": "ph_max", "type": "double" },
+        { "name": "stop_on_ec", "type": "boolean" },
+        { "name": "created_at", "type": "timestamptz" }
+      ]
+    },
+    {
+      "id": "schedules",
+      "label": "schedules",
+      "tag": "lịch châm",
+      "row": 1,
+      "col": 1,
+      "attributes": [
+        { "name": "id", "type": "bigserial", "key": "pk" },
+        { "name": "cluster_id", "type": "bigint", "key": "fk", "references": "clusters.id" },
+        { "name": "greenhouse_id", "type": "bigint", "key": "fk", "references": "greenhouses.id" },
+        { "name": "recipe_id", "type": "bigint", "key": "fk", "references": "recipes.id" },
+        { "name": "start_time", "type": "time" },
+        { "name": "days_of_week", "type": "smallint[]" },
+        { "name": "valid_from", "type": "date" },
+        { "name": "valid_to", "type": "date" },
+        { "name": "enabled", "type": "boolean" },
+        { "name": "created_at", "type": "timestamptz" }
+      ]
+    },
+    {
+      "id": "jobs",
+      "label": "jobs",
+      "tag": "lịch châm",
+      "row": 2,
+      "col": 1,
+      "attributes": [
+        { "name": "id", "type": "text", "key": "pk" },
+        { "name": "schedule_id", "type": "bigint", "key": "fk", "references": "schedules.id" },
+        { "name": "cluster_id", "type": "bigint", "key": "fk", "references": "clusters.id" },
+        { "name": "greenhouse_id", "type": "bigint", "key": "fk", "references": "greenhouses.id" },
+        { "name": "recipe_id", "type": "bigint", "key": "fk", "references": "recipes.id" },
+        { "name": "start_at", "type": "timestamptz" },
+        { "name": "planned_start_at", "type": "timestamptz" },
+        { "name": "state", "type": "text" },
+        { "name": "step", "type": "text" },
+        { "name": "started_at", "type": "timestamptz" },
+        { "name": "ended_at", "type": "timestamptz" },
+        { "name": "fault_code", "type": "text" },
+        { "name": "source", "type": "text" },
+        { "name": "created_at", "type": "timestamptz" },
+        { "name": "updated_at", "type": "timestamptz" }
+      ]
+    },
+    {
+      "id": "greenhouses",
+      "label": "greenhouses",
+      "sublabel": "nhà màng 1–5",
+      "tag": "lắp đặt",
+      "row": 0,
+      "col": 2,
+      "attributes": [
+        { "name": "id", "type": "bigserial", "key": "pk" },
+        { "name": "cluster_id", "type": "bigint", "key": "fk", "references": "clusters.id" },
+        { "name": "no", "type": "smallint" },
+        { "name": "name", "type": "text" },
+        { "name": "enabled", "type": "boolean" }
+      ]
+    },
+    {
+      "id": "clusters",
+      "label": "clusters",
+      "sublabel": "cụm = 1 thiết bị đã lắp",
+      "tag": "lắp đặt",
+      "change": "modified",
+      "row": 1,
+      "col": 2,
+      "attributes": [
+        { "name": "id", "type": "bigserial", "key": "pk" },
+        { "name": "farm_id", "type": "bigint", "key": "fk", "references": "farms.id" },
+        { "name": "device_id", "type": "text", "key": ["fk", "uk"], "references": "devices.id" },
+        { "name": "label_id", "type": "bigint", "key": "fk", "references": "labels.id", "change": "added" },
+        { "name": "name", "type": "text" },
+        { "name": "config_version", "type": "bigint" },
+        { "name": "config", "type": "jsonb" },
+        { "name": "schedule_version", "type": "bigint" },
+        { "name": "created_at", "type": "timestamptz" }
+      ]
+    },
+    {
+      "id": "devices",
+      "label": "devices",
+      "sublabel": "1 bộ đã bán",
+      "tag": "sản phẩm",
+      "change": "modified",
+      "row": 0,
+      "col": 3,
+      "attributes": [
+        { "name": "id", "type": "text", "key": "pk" },
+        { "name": "product_id", "type": "bigint", "key": "fk", "references": "products.id", "change": "added" },
+        { "name": "claim_state", "type": "text" },
+        { "name": "model", "type": "text" },
+        { "name": "fw_version", "type": "text" },
+        { "name": "greenhouses", "type": "smallint" },
+        { "name": "mqtt_password_hash", "type": "text" },
+        { "name": "first_seen", "type": "timestamptz" },
+        { "name": "last_seen", "type": "timestamptz" },
+        { "name": "online", "type": "boolean" }
+      ]
+    },
+    {
+      "id": "products",
+      "label": "products",
+      "sublabel": "danh mục bộ smartfarm",
+      "tag": "sản phẩm",
+      "change": "added",
+      "row": 1,
+      "col": 3,
+      "attributes": [
+        { "name": "id", "type": "bigserial", "key": "pk" },
+        { "name": "code", "type": "text", "key": "uk" },
+        { "name": "name", "type": "text" },
+        { "name": "description", "type": "text" },
+        { "name": "fw_version", "type": "text" },
+        { "name": "components", "type": "jsonb" },
+        { "name": "created_at", "type": "timestamptz" }
+      ]
+    },
+    {
+      "id": "product_firmware",
+      "label": "product_firmware",
+      "sublabel": "file firmware hiện tại",
+      "tag": "sản phẩm",
+      "change": "added",
+      "row": 2,
+      "col": 3,
+      "attributes": [
+        { "name": "product_id", "type": "bigint", "key": ["pk", "fk"], "references": "products.id" },
+        { "name": "filename", "type": "text" },
+        { "name": "sha256", "type": "text" },
+        { "name": "size", "type": "int" },
+        { "name": "data", "type": "bytea" },
+        { "name": "uploaded_at", "type": "timestamptz" }
+      ]
+    },
+    {
+      "id": "commands",
+      "label": "commands",
+      "tag": "dữ liệu thiết bị",
+      "row": 0,
+      "col": 4,
+      "attributes": [
+        { "name": "cmd_id", "type": "text", "key": "pk" },
+        { "name": "device_id", "type": "text", "key": "fk", "references": "devices.id" },
+        { "name": "type", "type": "text" },
+        { "name": "payload", "type": "jsonb" },
+        { "name": "sent_at", "type": "timestamptz" },
+        { "name": "ack_at", "type": "timestamptz" },
+        { "name": "ok", "type": "boolean" },
+        { "name": "reason", "type": "text" },
+        { "name": "rtt_ms", "type": "int" }
+      ]
+    },
+    {
+      "id": "alarms",
+      "label": "alarms",
+      "tag": "dữ liệu thiết bị",
+      "row": 1,
+      "col": 4,
+      "attributes": [
+        { "name": "id", "type": "bigserial", "key": "pk" },
+        { "name": "cluster_id", "type": "bigint", "key": "fk", "references": "clusters.id" },
+        { "name": "device_id", "type": "text" },
+        { "name": "job_id", "type": "text" },
+        { "name": "code", "type": "text" },
+        { "name": "severity", "type": "text" },
+        { "name": "source", "type": "text" },
+        { "name": "latched", "type": "boolean" },
+        { "name": "message", "type": "text" },
+        { "name": "raised_at", "type": "timestamptz" },
+        { "name": "cleared_at", "type": "timestamptz" },
+        { "name": "acked_at", "type": "timestamptz" },
+        { "name": "ack_note", "type": "text" }
+      ]
+    },
+    {
+      "id": "events",
+      "label": "events",
+      "tag": "dữ liệu thiết bị",
+      "row": 0,
+      "col": 5,
+      "attributes": [
+        { "name": "id", "type": "bigserial", "key": "pk" },
+        { "name": "ts", "type": "timestamptz" },
+        { "name": "received_at", "type": "timestamptz" },
+        { "name": "device_id", "type": "text" },
+        { "name": "seq", "type": "bigint" },
+        { "name": "type", "type": "text" },
+        { "name": "job_id", "type": "text" },
+        { "name": "replayed", "type": "boolean" },
+        { "name": "payload", "type": "jsonb" }
+      ]
+    },
+    {
+      "id": "telemetry",
+      "label": "telemetry",
+      "sublabel": "hypertable theo ts",
+      "tag": "dữ liệu thiết bị",
+      "row": 1,
+      "col": 5,
+      "attributes": [
+        { "name": "ts", "type": "timestamptz" },
+        { "name": "received_at", "type": "timestamptz" },
+        { "name": "device_id", "type": "text" },
+        { "name": "seq", "type": "bigint" },
+        { "name": "pressure_bar", "type": "double" },
+        { "name": "pressure2_bar", "type": "double" },
+        { "name": "ec", "type": "double" },
+        { "name": "ph", "type": "double" },
+        { "name": "water_temp_c", "type": "double" },
+        { "name": "b8_relays", "type": "text" },
+        { "name": "e8_relays", "type": "text" },
+        { "name": "di", "type": "text" },
+        { "name": "mode", "type": "text" },
+        { "name": "state", "type": "text" },
+        { "name": "job_id", "type": "text" },
+        { "name": "replayed", "type": "boolean" }
+      ]
+    }
+  ],
+  "relationships": [
+    { "id": "farms_tenants", "from": "farms", "to": "tenants", "change": "removed", "fromCardinality": "many", "fromOptional": true, "toCardinality": "one", "toOptional": true, "identifying": false, "variant": "dashed" },
+    { "id": "users_tenants", "from": "users", "to": "tenants", "change": "removed", "fromCardinality": "many", "fromOptional": true, "toCardinality": "one", "toOptional": true, "identifying": false, "variant": "dashed" },
+    { "id": "users_farms", "from": "users", "to": "farms", "change": "added", "label": "thuộc", "fromCardinality": "many", "fromOptional": true, "toCardinality": "one", "toOptional": true, "identifying": false, "variant": "dashed" },
+    { "id": "labels_farms", "from": "labels", "to": "farms", "change": "added", "fromCardinality": "many", "fromOptional": true, "toCardinality": "one" },
+    { "id": "clusters_farms", "from": "clusters", "to": "farms", "label": "lắp tại", "fromCardinality": "many", "fromOptional": true, "toCardinality": "one" },
+    { "id": "clusters_labels", "from": "clusters", "to": "labels", "change": "added", "label": "nhóm", "fromCardinality": "many", "fromOptional": true, "toCardinality": "one", "toOptional": true, "identifying": false, "variant": "dashed" },
+    { "id": "clusters_devices", "from": "clusters", "to": "devices", "label": "1 cụm / 1 bộ", "fromCardinality": "one", "fromOptional": true, "toCardinality": "one" },
+    { "id": "devices_products", "from": "devices", "to": "products", "change": "added", "label": "là bộ", "fromCardinality": "many", "fromOptional": true, "toCardinality": "one", "toOptional": true, "identifying": false, "variant": "dashed" },
+    { "id": "firmware_products", "from": "product_firmware", "to": "products", "change": "added", "fromCardinality": "one", "fromOptional": true, "toCardinality": "one" },
+    { "id": "greenhouses_clusters", "from": "greenhouses", "to": "clusters", "fromCardinality": "many", "toCardinality": "one" },
+    { "id": "recipes_farms", "from": "recipes", "to": "farms", "fromCardinality": "many", "fromOptional": true, "toCardinality": "one" },
+    { "id": "schedules_clusters", "from": "schedules", "to": "clusters", "fromCardinality": "many", "fromOptional": true, "toCardinality": "one" },
+    { "id": "schedules_greenhouses", "from": "schedules", "to": "greenhouses", "fromCardinality": "many", "fromOptional": true, "toCardinality": "one" },
+    { "id": "schedules_recipes", "from": "schedules", "to": "recipes", "fromCardinality": "many", "fromOptional": true, "toCardinality": "one" },
+    { "id": "jobs_schedules", "from": "jobs", "to": "schedules", "fromCardinality": "many", "fromOptional": true, "toCardinality": "one", "toOptional": true, "identifying": false, "variant": "dashed" },
+    { "id": "jobs_clusters", "from": "jobs", "to": "clusters", "fromCardinality": "many", "fromOptional": true, "toCardinality": "one" },
+    { "id": "jobs_greenhouses", "from": "jobs", "to": "greenhouses", "fromCardinality": "many", "fromOptional": true, "toCardinality": "one" },
+    { "id": "jobs_recipes", "from": "jobs", "to": "recipes", "fromCardinality": "many", "fromOptional": true, "toCardinality": "one" },
+    { "id": "alarms_clusters", "from": "alarms", "to": "clusters", "fromCardinality": "many", "fromOptional": true, "toCardinality": "one", "toOptional": true, "identifying": false, "variant": "dashed" },
+    { "id": "commands_devices", "from": "commands", "to": "devices", "fromCardinality": "many", "fromOptional": true, "toCardinality": "one" }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Migration 00005 thay đổi gì",
+      "items": [
+        "Xoá bảng tenants (nhà vườn) cùng farms.tenant_id và users.tenant_id.",
+        "users.farm_id: admin/member thuộc đúng 1 trang trại; superadmin để NULL.",
+        "Bảng mới: products, product_firmware, labels.",
+        "Cột mới: devices.product_id, clusters.label_id."
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Ràng buộc không vẽ được bằng cột",
+      "items": [
+        "users: CHECK ((role = 'superadmin') = (farm_id IS NULL)).",
+        "labels: UNIQUE (farm_id, name). greenhouses: UNIQUE (cluster_id, no).",
+        "clusters.device_id UNIQUE: 1 thiết bị chỉ thuộc 1 cụm.",
+        "Trang trại của thiết bị lấy qua clusters.farm_id, không lặp cột trên devices."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Không có FK",
+      "items": [
+        "telemetry và events là time-series: chỉ lưu device_id dạng text, chống trùng bằng UNIQUE (device_id, seq, ts).",
+        "alarms.device_id và alarms.job_id cũng là text, không có FK.",
+        "devices.product_id để NULL được, cho thiết bị cũ chưa gắn sản phẩm."
+      ]
+    }
+  ]
+}

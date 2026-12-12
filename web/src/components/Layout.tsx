@@ -14,7 +14,10 @@ const allNav = [
   { to: '/jobs', key: 'jobs', icon: '☰' },
   { to: '/alarms', key: 'alarms', icon: '⚠\uFE0E' },
   { to: '/admin', key: 'admin', icon: '⚙\uFE0E' },
+  { to: '/products', key: 'products', icon: '◫' },
+  { to: '/devices', key: 'devices', icon: '⌁' },
 ]
+const superOnly = ['products', 'devices']
 
 export function Layout() {
   const { t } = useTranslation()
@@ -22,8 +25,8 @@ export function Layout() {
   const navigate = useNavigate()
   const ws = useLive((s) => s.wsStatus)
   const openCount = useLive((s) => Object.keys(s.openAlarms).length)
-  const { me, canWrite } = useMe()
-  const nav = allNav.filter((n) => n.key !== 'admin' || canWrite)
+  const { me, isSuper, canWrite } = useMe()
+  const nav = allNav.filter((n) => (n.key !== 'admin' || canWrite) && (!superOnly.includes(n.key) || isSuper))
   useLiveConnection(qc)
 
   const logout = async () => {
@@ -38,7 +41,7 @@ export function Layout() {
       <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/90 backdrop-blur">
         <div className="mx-auto flex max-w-7xl items-center gap-4 px-4 py-3">
           <span className="text-lg font-bold text-emerald-800">{t('app.name')}</span>
-          {me?.tenant && <span className="truncate text-sm font-medium text-slate-600">{me.tenant.name}</span>}
+          {me?.farm && <span className="truncate text-sm font-medium text-slate-600">{me.farm.name}</span>}
           <nav className="hidden gap-1 md:flex">
             {nav.map((n) => (
               <NavLink key={n.to} to={n.to} end={n.to === '/'}

@@ -59,7 +59,7 @@ func (s *Server) listJobs(w http.ResponseWriter, r *http.Request) {
 		limit = 200
 	}
 	p.Lim = int32(limit)
-	p.TenantID = who(r.Context()).TenantID
+	p.ScopeFarmID = who(r.Context()).FarmID
 	rows, err := s.Q.ListJobs(r.Context(), p)
 	if err != nil {
 		s.writeErr(w, err)
@@ -146,7 +146,7 @@ func (s *Server) listAlarms(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, err)
 		return
 	}
-	p.TenantID = who(r.Context()).TenantID
+	p.ScopeFarmID = who(r.Context()).FarmID
 	rows, err := s.Q.ListAlarms(r.Context(), p)
 	if err != nil {
 		s.writeErr(w, err)
@@ -172,7 +172,7 @@ func (s *Server) ackAlarm(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, badReq("note too long"))
 		return
 	}
-	a, err := s.Alerts.Ack(r.Context(), id, req.Note, who(r.Context()).TenantID)
+	a, err := s.Alerts.Ack(r.Context(), id, req.Note, who(r.Context()).FarmID)
 	if err != nil {
 		s.writeErr(w, err)
 		return

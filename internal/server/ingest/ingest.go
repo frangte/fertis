@@ -17,7 +17,6 @@ import (
 
 	"ferti/internal/server/command"
 	"ferti/internal/server/live"
-	"ferti/internal/server/model"
 	"ferti/internal/server/scheduler"
 	"ferti/internal/server/store"
 	"ferti/internal/server/ws"
@@ -199,13 +198,9 @@ func (in *Ingest) onStatus(id string, payload []byte, recv time.Time) {
 			DeviceTS: s.TS, ReceivedAt: protocol.T(recv), Data: st})
 	}
 	in.enqueueSlow(func(ctx context.Context) {
-		row, err := in.Q.UpdateDeviceStatus(ctx, store.UpdateDeviceStatusParams{ID: id, Online: s.Online, FwVersion: s.FWVersion})
-		if err != nil {
+		if _, err := in.Q.UpdateDeviceStatus(ctx, store.UpdateDeviceStatusParams{ID: id, Online: s.Online, FwVersion: s.FWVersion}); err != nil {
 			in.Log.Error("update device status", "device", id, "err", err)
 			return
-		}
-		if row.ClaimState == string(protocol.ClaimPending) {
-			in.Hub.Publish(ws.Msg{Type: ws.TypeDevicePending, DeviceID: id, DeviceTS: s.TS, ReceivedAt: protocol.T(recv), Data: model.DeviceFrom(row)})
 		}
 		in.maybeResend(st)
 	})

@@ -191,18 +191,18 @@ SELECT s.id, s.cluster_id, s.greenhouse_id, s.recipe_id, s.start_time, s.days_of
 JOIN clusters c ON c.id = s.cluster_id
 WHERE ($1::bigint IS NULL OR s.cluster_id = $1)
   AND ($2::bigint IS NULL OR c.farm_id = $2)
-  AND ($3::bigint IS NULL OR c.farm_id IN (SELECT id FROM farms WHERE tenant_id = $3))
+  AND ($3::bigint IS NULL OR c.farm_id = $3)
 ORDER BY s.cluster_id, s.start_time, s.id
 `
 
 type ListSchedulesParams struct {
-	ClusterID *int64 `json:"cluster_id"`
-	FarmID    *int64 `json:"farm_id"`
-	TenantID  *int64 `json:"tenant_id"`
+	ClusterID   *int64 `json:"cluster_id"`
+	FarmID      *int64 `json:"farm_id"`
+	ScopeFarmID *int64 `json:"scope_farm_id"`
 }
 
 func (q *Queries) ListSchedules(ctx context.Context, arg ListSchedulesParams) ([]Schedule, error) {
-	rows, err := q.db.Query(ctx, listSchedules, arg.ClusterID, arg.FarmID, arg.TenantID)
+	rows, err := q.db.Query(ctx, listSchedules, arg.ClusterID, arg.FarmID, arg.ScopeFarmID)
 	if err != nil {
 		return nil, err
 	}

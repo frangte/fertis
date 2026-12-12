@@ -36,6 +36,7 @@ type Cluster struct {
 	Config          json.RawMessage `json:"config"`
 	ScheduleVersion int64           `json:"schedule_version"`
 	CreatedAt       time.Time       `json:"created_at"`
+	LabelID         *int64          `json:"label_id"`
 }
 
 type Command struct {
@@ -60,6 +61,7 @@ type Device struct {
 	FirstSeen        time.Time  `json:"first_seen"`
 	LastSeen         *time.Time `json:"last_seen"`
 	Online           bool       `json:"online"`
+	ProductID        *int64     `json:"product_id"`
 }
 
 type Event struct {
@@ -80,7 +82,6 @@ type Farm struct {
 	Address   string    `json:"address"`
 	Timezone  string    `json:"timezone"`
 	CreatedAt time.Time `json:"created_at"`
-	TenantID  *int64    `json:"tenant_id"`
 }
 
 type Greenhouse struct {
@@ -107,6 +108,31 @@ type Job struct {
 	Source         string     `json:"source"`
 	CreatedAt      time.Time  `json:"created_at"`
 	UpdatedAt      time.Time  `json:"updated_at"`
+}
+
+type Label struct {
+	ID     int64  `json:"id"`
+	FarmID int64  `json:"farm_id"`
+	Name   string `json:"name"`
+}
+
+type Product struct {
+	ID          int64           `json:"id"`
+	Code        string          `json:"code"`
+	Name        string          `json:"name"`
+	Description string          `json:"description"`
+	FwVersion   string          `json:"fw_version"`
+	Components  json.RawMessage `json:"components"`
+	CreatedAt   time.Time       `json:"created_at"`
+}
+
+type ProductFirmware struct {
+	ProductID  int64     `json:"product_id"`
+	Filename   string    `json:"filename"`
+	Sha256     string    `json:"sha256"`
+	Size       int32     `json:"size"`
+	Data       []byte    `json:"data"`
+	UploadedAt time.Time `json:"uploaded_at"`
 }
 
 type Recipe struct {
@@ -157,17 +183,11 @@ type Telemetry struct {
 	Replayed     bool      `json:"replayed"`
 }
 
-type Tenant struct {
-	ID        int64     `json:"id"`
-	Name      string    `json:"name"`
-	CreatedAt time.Time `json:"created_at"`
-}
-
 type User struct {
 	ID           int64     `json:"id"`
 	Username     string    `json:"username"`
 	PasswordHash string    `json:"password_hash"`
 	Role         string    `json:"role"`
-	TenantID     *int64    `json:"tenant_id"`
 	CreatedAt    time.Time `json:"created_at"`
+	FarmID       *int64    `json:"farm_id"`
 }

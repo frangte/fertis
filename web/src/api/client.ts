@@ -1,6 +1,6 @@
 import type {
-  Alarm, Circulation, Cluster, Command, CommandResult, Device, Farm, Items, Job, JobDetail, LiveState, Me, Overview, Preview, Recipe,
-  Role, Schedule, TelemetryPoint, Tenant, User,
+  Alarm, Circulation, Cluster, Command, CommandResult, Component, Device, Farm, Items, Job, JobDetail, Label, LiveState, Me, Overview,
+  Preview, Product, Recipe, Role, Schedule, TelemetryPoint, User,
 } from './types'
 
 /** Error body from docs/api.md: {"error":{"code","message"}} */
@@ -9,11 +9,12 @@ export class ApiError extends Error {
 }
 
 async function req<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const raw = body instanceof Blob // files go as-is (firmware upload)
   const res = await fetch('/api/v1' + path, {
     method,
     credentials: 'same-origin',
-    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    headers: body === undefined || raw ? undefined : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
   })
   if (res.status === 204) return undefined as T
   const text = await res.text()
@@ -35,6 +36,8 @@ const qs = (o: Record<string, string | number | undefined | null>) => {
   return s ? '?' + s : ''
 }
 
+export type ProductBody = { code: string; name: string; description: string; fw_version: string; components: Component[] }
+
 export type ConfigPatch = {
   name?: string
   greenhouses?: { no: number; name: string; enabled: boolean }[]
@@ -48,21 +51,32 @@ export const api = {
   logout: () => req<void>('POST', '/auth/logout'),
   me: () => req<Me>('GET', '/me'),
 
-  tenants: () => req<Items<Tenant>>('GET', '/tenants'),
-  createTenant: (name: string) => req<Tenant>('POST', '/tenants', { name }),
   users: () => req<Items<User>>('GET', '/users'),
-  createUser: (u: { username: string; password: string; role: Role; tenant_id: number | null }) => req<User>('POST', '/users', u),
+  createUser: (u: { username: string; password: string; role: Role; farm_id: number | null }) => req<User>('POST', '/users', u),
   setPassword: (id: number, password: string) => req<void>('PATCH', `/users/${id}`, { password }),
   deleteUser: (id: number) => req<void>('DELETE', `/users/${id}`),
 
   farms: () => req<Items<Farm>>('GET', '/farms'),
-  createFarm: (f: Partial<Farm>) => req<Farm>('POST', '/farms', f),
+  /** admin: the farm's first admin account, created with it. */
+  createFarm: (f: Partial<Farm> & { admin?: { username: string; password: string } }) => req<Farm>('POST', '/farms', f),
   updateFarm: (id: number, f: Partial<Farm>) => req<Farm>('PATCH', `/farms/${id}`, f),
   overview: (farmId: number) => req<Overview>('GET', `/farms/${farmId}/overview`),
 
-  pendingDevices: () => req<Items<Device>>('GET', '/devices?claim_state=pending'),
-  assign: (id: string, body: { farm_id: number; cluster_name: string; greenhouse_names: string[] }) =>
-    req<Cluster>('POST', `/devices/${encodeURIComponent(id)}/assign`, body),
+  createLabel: (farm_id: number, name: string) => req<Label>('POST', '/labels', { farm_id, name }),
+  renameLabel: (id: number, name: string) => req<Label>('PATCH', `/labels/${id}`, { name }),
+  deleteLabel: (id: number) => req<void>('DELETE', `/labels/${id}`),
+  setClusterLabel: (id: number, label_id: number | null) => req<void>('PATCH', `/clusters/${id}/label`, { label_id }),
+
+  products: () => req<Items<Product>>('GET', '/products'),
+  createProduct: (p: ProductBody) => req<Product>('POST', '/products', p),
+  updateProduct: (id: number, p: Partial<ProductBody>) => req<Product>('PATCH', `/products/${id}`, p),
+  deleteProduct: (id: number) => req<void>('DELETE', `/products/${id}`),
+  uploadFirmware: (id: number, file: File) =>
+    req<{ filename: string; sha256: string; size: number }>('PUT', `/products/${id}/firmware${qs({ filename: file.name })}`, file),
+  firmwareUrl: (id: number) => `/api/v1/products/${id}/firmware`,
+
+  devices: () => req<Items<Device>>('GET', '/devices'),
+  registerDevice: (d: { id: string; product_id: number; farm_id: number; greenhouses: number }) => req<Cluster>('POST', '/devices', d),
 
   cluster: (id: number) => req<{ cluster: Cluster; live: LiveState }>('GET', `/clusters/${id}`),
   telemetry: (id: number, from: Date, to: Date, bucket = 'raw') =>

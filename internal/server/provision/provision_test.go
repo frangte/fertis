@@ -66,7 +66,7 @@ func (f *fakePub) Publish(topic string, _ byte, _ bool, _ []byte) error {
 func (f *fakePub) count() int { f.mu.Lock(); defer f.mu.Unlock(); return len(f.msgs) }
 
 // DB-backed: runs only when DATABASE_URL points at a migrated database.
-func TestHelloAndAssignDB(t *testing.T) {
+func TestRegisterAndHelloDB(t *testing.T) {
 	url := os.Getenv("DATABASE_URL")
 	if url == "" {
 		t.Skip("DATABASE_URL not set")
@@ -86,45 +86,69 @@ func TestHelloAndAssignDB(t *testing.T) {
 	s := &Service{Pool: pool, Q: q, Live: lv, Hub: hub, Syncer: &scheduler.Syncer{Q: q, Bus: bus, Log: log},
 		ClaimKey: "k", MQTTPublicURL: "tcp://x:1883", Log: log}
 
-	id := fmt.Sprintf("test-prov-%d", time.Now().UnixNano())
+	tag := time.Now().UnixNano()
+	id, legacy := fmt.Sprintf("test-prov-%d", tag), fmt.Sprintf("test-prov-old-%d", tag)
 	farm, err := q.CreateFarm(ctx, store.CreateFarmParams{Name: "t", Timezone: "Asia/Ho_Chi_Minh"})
 	if err != nil {
 		t.Fatal(err)
 	}
+	prod, err := q.CreateProduct(ctx, store.CreateProductParams{Code: fmt.Sprintf("T-%d", tag), Name: "kit", Components: []byte("[]")})
+	if err != nil {
+		t.Fatal(err)
+	}
 	t.Cleanup(func() {
-		pool.Exec(ctx, `DELETE FROM clusters WHERE device_id=$1`, id)
-		pool.Exec(ctx, `DELETE FROM devices WHERE id=$1`, id)
+		pool.Exec(ctx, `DELETE FROM clusters WHERE device_id IN ($1, $2)`, id, legacy)
+		pool.Exec(ctx, `DELETE FROM devices WHERE id IN ($1, $2)`, id, legacy)
+		pool.Exec(ctx, `DELETE FROM products WHERE id=$1`, prod.ID)
 		pool.Exec(ctx, `DELETE FROM farms WHERE id=$1`, farm.ID)
 	})
-
-	r1, err := s.Hello(ctx, protocol.HelloRequest{ID: id, ClaimKey: "k", Greenhouses: 3})
-	if err != nil || r1.ClaimState != protocol.ClaimPending || r1.MQTTUsername != id || len(r1.MQTTPassword) < 20 {
-		t.Fatalf("hello: %+v %v", r1, err)
-	}
-	r2, _ := s.Hello(ctx, protocol.HelloRequest{ID: id, ClaimKey: "k", Greenhouses: 3})
-	d, _ := q.GetDevice(ctx, id)
-	if r2.MQTTPassword == r1.MQTTPassword || bcrypt.CompareHashAndPassword([]byte(d.MqttPasswordHash), []byte(r2.MQTTPassword)) != nil {
-		t.Fatal("password must rotate and only its hash be stored")
+	status := func(err error) int {
+		var e *model.Error
+		if errors.As(err, &e) {
+			return e.Status
+		}
+		return 0
 	}
 
-	if _, err := s.Assign(ctx, id, AssignReq{FarmID: farm.ID, ClusterName: "C", GreenhouseNames: []string{"a", "b", "c", "d"}}); err == nil {
-		t.Fatal("more names than device greenhouses must fail")
+	if _, err := s.Hello(ctx, protocol.HelloRequest{ID: id, ClaimKey: "k"}); status(err) != 403 {
+		t.Fatalf("hello before registration must be 403, got %v", err)
 	}
-	c, err := s.Assign(ctx, id, AssignReq{FarmID: farm.ID, ClusterName: " Cụm 1 ", GreenhouseNames: []string{"Nhà 1", "Nhà 2"}})
-	if err != nil || c.Name != "Cụm 1" || len(c.Greenhouses) != 2 || c.ConfigVersion != 1 || c.Config.Greenhouses[1].Name != "Nhà 2" {
-		t.Fatalf("assign: %+v %v", c, err)
+	if _, err := s.Register(ctx, RegisterReq{ID: id, ProductID: prod.ID + 1_000_000, FarmID: farm.ID}); status(err) != 400 {
+		t.Fatalf("unknown product must be 400, got %v", err)
 	}
-	var e *model.Error
-	if _, err := s.Assign(ctx, id, AssignReq{FarmID: farm.ID, ClusterName: "C", GreenhouseNames: []string{"x"}}); !errors.As(err, &e) || e.Status != 409 {
-		t.Fatalf("second assign: %v", err)
+	c, err := s.Register(ctx, RegisterReq{ID: id, ProductID: prod.ID, FarmID: farm.ID, Greenhouses: 3})
+	if err != nil || c.Name != id || c.FarmID != farm.ID || len(c.Greenhouses) != 3 || c.ConfigVersion != 1 || c.Config.Greenhouses[2].Name != "Nhà 3" {
+		t.Fatalf("register: %+v %v", c, err)
+	}
+	if _, err := s.Register(ctx, RegisterReq{ID: id, ProductID: prod.ID, FarmID: farm.ID}); status(err) != 409 {
+		t.Fatalf("second register must be 409, got %v", err)
 	}
 	if st, _ := lv.Get(id); st.ClusterID == nil || *st.ClusterID != c.ID || st.DesiredConfig != 1 || st.DesiredSchedule != 1 {
 		t.Fatalf("live not updated: %+v", st)
 	}
-	for i := 0; i < 50 && pub.count() == 0; i++ {
-		time.Sleep(20 * time.Millisecond)
+
+	r1, err := s.Hello(ctx, protocol.HelloRequest{ID: id, ClaimKey: "k", Greenhouses: 5})
+	if err != nil || r1.ClaimState != protocol.ClaimAssigned || r1.MQTTUsername != id || len(r1.MQTTPassword) < 20 {
+		t.Fatalf("hello: %+v %v", r1, err)
 	}
-	if pub.count() != 1 || pub.msgs[0] != protocol.Topic(id, protocol.TopicCmd) {
-		t.Fatalf("expected one set_config publish, got %v", pub.msgs)
+	r2, _ := s.Hello(ctx, protocol.HelloRequest{ID: id, ClaimKey: "k"})
+	d, _ := q.GetDevice(ctx, id)
+	if r2.MQTTPassword == r1.MQTTPassword || bcrypt.CompareHashAndPassword([]byte(d.MqttPasswordHash), []byte(r2.MQTTPassword)) != nil {
+		t.Fatal("password must rotate and only its hash be stored")
+	}
+	if d.Greenhouses != 3 || d.ProductID == nil || *d.ProductID != prod.ID {
+		t.Fatalf("hello must keep the registered product and greenhouses: %+v", d)
+	}
+
+	// A device still pending from a hello before pre-registration existed can be registered.
+	if _, err := pool.Exec(ctx, `INSERT INTO devices (id) VALUES ($1)`, legacy); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Register(ctx, RegisterReq{ID: legacy, ProductID: prod.ID, FarmID: farm.ID}); err != nil {
+		t.Fatalf("register leftover pending device: %v", err)
+	}
+	time.Sleep(50 * time.Millisecond)
+	if pub.count() != 0 {
+		t.Fatalf("offline devices get config at their first status, not now: %v", pub.msgs)
 	}
 }

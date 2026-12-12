@@ -56,7 +56,7 @@ func validateRecipe(rc *model.Recipe) error {
 	return nil
 }
 
-// recipeParam loads the recipe from the URL; other tenants' recipes are 404.
+// recipeParam loads the recipe from the URL; other farms' recipes are 404.
 func (s *Server) recipeParam(r *http.Request) (store.Recipe, error) {
 	id, err := idParam(r)
 	if err != nil {

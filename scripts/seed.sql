@@ -1,4 +1,5 @@
--- make seed: one sample farm and three sample recipes (idempotent by name).
+-- make seed: one sample farm, three sample recipes and one sample product (idempotent).
+-- Devices are not seeded: register sim-001.. on the Thiết bị page before `make sims`.
 INSERT INTO farms (name, address)
 SELECT 'Trang trại mẫu', 'Đức Trọng, Lâm Đồng'
 WHERE NOT EXISTS (SELECT 1 FROM farms WHERE name = 'Trang trại mẫu');
@@ -13,3 +14,8 @@ CROSS JOIN (VALUES
 ) AS r(name, pair, pre_s, dose_s, flush_s, ec_min, ec_max, ph_min, ph_max, stop_on_ec)
 WHERE f.name = 'Trang trại mẫu'
   AND NOT EXISTS (SELECT 1 FROM recipes x WHERE x.farm_id = f.id AND x.name = r.name);
+
+INSERT INTO products (code, name, description, fw_version, components)
+VALUES ('FERTI-B8E8-V3', 'Ferti Doser B8+E8 v3', 'Bộ châm phân 5 nhà màng', '0.1.0',
+        '[{"name":"Bo B8 (8 rơ-le)","qty":1},{"name":"Bo E8 (mở rộng)","qty":1},{"name":"Cảm biến EC","qty":1},{"name":"Cảm biến pH","qty":1},{"name":"Cảm biến áp suất","qty":2}]')
+ON CONFLICT (code) DO NOTHING;

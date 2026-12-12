@@ -9,9 +9,9 @@ Requires Docker with Compose, Go ≥ 1.22 and `make`. Node is not needed for the
 ```bash
 make up            # emqx + timescaledb + server + web (copies .env.example → .env; first build takes a few minutes)
 make superadmin    # superadmin ADMIN_USER/ADMIN_PASS from .env into the users table (also resets its password)
-make seed          # sample farm "Trang trại mẫu" + 3 recipes
-make sims N=3      # simulators sim-001..003; 3D hub UI at http://127.0.0.1:7007
-open http://localhost:5173          # login admin / admin123 → "Chờ gán" → assign the 3 devices to the farm; "Quản trị" → nhà vườn + tài khoản
+make seed          # sample farm "Trang trại mẫu" + 3 recipes + product "Ferti Doser B8+E8 v3"
+open http://localhost:5173          # login admin / admin123 → "Thiết bị" → register sim-001..003 into "Trang trại mẫu"
+make sims N=3      # simulators sim-001..003 (unregistered ids are refused at hello); 3D hub UI at http://127.0.0.1:7007
 scripts/e2e.sh     # optional: acceptance test of every criterion (~6 min, uses its own sims on :7077)
 ```
 

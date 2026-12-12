@@ -22,7 +22,7 @@ RETURNING *;
 -- name: AckAlarm :one
 UPDATE alarms SET acked_at = now(), ack_note = sqlc.arg(ack_note)
 WHERE alarms.id = sqlc.arg(id)
-  AND (sqlc.narg(tenant_id)::bigint IS NULL OR alarms.cluster_id IN (SELECT c.id FROM clusters c JOIN farms f ON f.id = c.farm_id WHERE f.tenant_id = sqlc.narg(tenant_id)))
+  AND (sqlc.narg(scope_farm_id)::bigint IS NULL OR alarms.cluster_id IN (SELECT c.id FROM clusters c WHERE c.farm_id = sqlc.narg(scope_farm_id)))
 RETURNING *;
 
 -- name: ListAlarms :many
@@ -32,7 +32,7 @@ WHERE (sqlc.narg(state)::text IS NULL
        OR (sqlc.narg(state)::text = 'closed' AND cleared_at IS NOT NULL AND acked_at IS NOT NULL))
   AND (sqlc.narg(severity)::text IS NULL OR severity = sqlc.narg(severity)::text)
   AND (sqlc.narg(cluster_id)::bigint IS NULL OR cluster_id = sqlc.narg(cluster_id)::bigint)
-  AND (sqlc.narg(tenant_id)::bigint IS NULL OR cluster_id IN (SELECT c.id FROM clusters c JOIN farms f ON f.id = c.farm_id WHERE f.tenant_id = sqlc.narg(tenant_id)))
+  AND (sqlc.narg(scope_farm_id)::bigint IS NULL OR cluster_id IN (SELECT c.id FROM clusters c WHERE c.farm_id = sqlc.narg(scope_farm_id)))
 ORDER BY raised_at DESC
 LIMIT 500;
 

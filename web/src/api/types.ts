@@ -3,16 +3,28 @@
 export type Severity = 'critical' | 'high' | 'medium' | 'low'
 export type JobState = 'planned' | 'synced' | 'running' | 'done' | 'failed' | 'missed' | 'interrupted' | 'cancelled'
 
-export interface Farm { id: number; name: string; address: string; timezone: string; tenant_id?: number | null }
+/** A farm (trang trại) is the customer: its users see only it. */
+export interface Farm { id: number; name: string; address: string; timezone: string }
 
 export type Role = 'superadmin' | 'admin' | 'member'
-export interface Me { id: number; username: string; role: Role; tenant: { id: number; name: string } | null }
-export interface Tenant { id: number; name: string; created_at: string }
-export interface User { id: number; username: string; role: Role; tenant_id: number | null; created_at: string }
+export interface Me { id: number; username: string; role: Role; farm: { id: number; name: string } | null }
+export interface User { id: number; username: string; role: Role; farm_id: number | null; created_at: string }
 
+/** Groups the clusters of one farm. */
+export interface Label { id: number; farm_id: number; name: string }
+
+export interface Component { name: string; qty: number }
+export interface Product {
+  id: number; code: string; name: string; description: string; fw_version: string; components: Component[]; created_at: string
+  firmware_filename: string | null; firmware_sha256: string | null; firmware_size: number | null; firmware_uploaded_at: string | null
+}
+
+/** GET /devices: a registered device with its product and the farm/cluster it went into. */
 export interface Device {
   id: string; claim_state: 'pending' | 'assigned'; model: string; fw_version: string; greenhouses: number
   first_seen: string; last_seen: string | null; online: boolean
+  product_id: number | null; product_name: string | null
+  cluster_id: number | null; cluster_name: string | null; farm_id: number | null; farm_name: string | null
 }
 
 export interface Greenhouse { id: number; cluster_id: number; no: number; name: string; enabled: boolean }
@@ -36,7 +48,7 @@ export interface DeviceConfig {
 export interface Circulation { enabled: boolean; recipe_id?: number; rest_s: number; from_min: number; to_min: number }
 
 export interface Cluster {
-  id: number; farm_id: number; device_id: string; name: string; config_version: number
+  id: number; farm_id: number; device_id: string; label_id: number | null; name: string; config_version: number
   schedule_version: number; config: DeviceConfig; greenhouses: Greenhouse[]
 }
 
@@ -86,9 +98,9 @@ export interface CommandResult {
 }
 
 export interface OverviewCluster { cluster: Cluster; live: LiveState; open_alarms: number; active_greenhouse_no: number | null }
-export interface Overview { farm: Farm; clusters: OverviewCluster[] }
+export interface Overview { farm: Farm; labels: Label[]; clusters: OverviewCluster[] }
 
-export type WsType = 'cluster_state' | 'telemetry' | 'job_update' | 'alarm' | 'device_pending' | 'cmd_ack'
+export type WsType = 'cluster_state' | 'telemetry' | 'job_update' | 'alarm' | 'cmd_ack'
 export interface WsMsg<T = unknown> {
   type: WsType; farm_id: number | null; cluster_id: number | null; device_id: string
   device_ts: string | null; received_at: string; pushed_at: string; data: T

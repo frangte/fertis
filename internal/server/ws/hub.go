@@ -16,12 +16,11 @@ import (
 )
 
 const (
-	TypeClusterState  = "cluster_state"
-	TypeTelemetry     = "telemetry"
-	TypeJobUpdate     = "job_update"
-	TypeAlarm         = "alarm"
-	TypeDevicePending = "device_pending"
-	TypeCmdAck        = "cmd_ack"
+	TypeClusterState = "cluster_state"
+	TypeTelemetry    = "telemetry"
+	TypeJobUpdate    = "job_update"
+	TypeAlarm        = "alarm"
+	TypeCmdAck       = "cmd_ack"
 )
 
 const (
@@ -67,12 +66,12 @@ func (h *Hub) Publish(m Msg) {
 		return
 	}
 	out := outMsg{b: b, telemetry: m.Type == TypeTelemetry}
-	toAll := m.Type == TypeDevicePending || (m.Type == TypeAlarm && m.ClusterID == nil)
+	toAll := m.Type == TypeAlarm && m.ClusterID == nil
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for c := range h.clients {
 		if c.scope != nil && (toAll || m.FarmID == nil || !c.scope[*m.FarmID]) {
-			continue // a tenant user only ever gets its own farms
+			continue // a farm user only ever gets its own farm
 		}
 		if toAll || c.wants(m.FarmID, m.ClusterID) {
 			if !c.enqueue(out) {
@@ -94,7 +93,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) { h.Serve(w, r, 
 
 // Serve upgrades and serves one client until it disconnects. Auth is done by middleware;
 // a non-nil scope limits the client to those farm ids whatever it subscribes to.
-// shortcut: scope is fixed at connect, a farm handed to the tenant later shows after a reconnect.
+// shortcut: scope is fixed at connect; a user moved to another farm sees it after a reconnect.
 func (h *Hub) Serve(w http.ResponseWriter, r *http.Request, scope map[int64]bool) {
 	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{OriginPatterns: h.OriginPatterns})
 	if err != nil {

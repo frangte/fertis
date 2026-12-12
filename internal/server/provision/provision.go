@@ -1,4 +1,4 @@
-// Package provision handles device hello (MQTT credential issue) and assignment to a farm.
+// Package provision handles device registration (before shipping) and hello (MQTT credential issue).
 package provision
 
 import (
@@ -11,9 +11,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -62,7 +60,7 @@ func (s *Service) ValidateHello(req *protocol.HelloRequest) error {
 	return nil
 }
 
-// Hello registers the device (pending if new) and rotates its MQTT password.
+// Hello rotates the MQTT password of a registered device; unknown ids are refused.
 func (s *Service) Hello(ctx context.Context, req protocol.HelloRequest) (protocol.HelloResponse, error) {
 	if err := s.ValidateHello(&req); err != nil {
 		return protocol.HelloResponse{}, err
@@ -76,9 +74,11 @@ func (s *Service) Hello(ctx context.Context, req protocol.HelloRequest) (protoco
 	if err != nil {
 		return protocol.HelloResponse{}, err
 	}
-	d, err := s.Q.UpsertDeviceHello(ctx, store.UpsertDeviceHelloParams{
-		ID: req.ID, Model: req.Model, FwVersion: req.FWVersion, Greenhouses: int16(req.Greenhouses), MqttPasswordHash: string(hash)})
-	if err != nil {
+	d, err := s.Q.HelloDevice(ctx, store.HelloDeviceParams{ID: req.ID, Model: req.Model, FwVersion: req.FWVersion, MqttPasswordHash: string(hash)})
+	if errors.Is(err, pgx.ErrNoRows) {
+		s.Log.Warn("hello from unregistered device", "device", req.ID)
+		return protocol.HelloResponse{}, model.Err(http.StatusForbidden, "forbidden", "device not registered")
+	} else if err != nil {
 		return protocol.HelloResponse{}, err
 	}
 	s.Live.Update(d.ID, true, func(x *live.State) {
@@ -87,26 +87,19 @@ func (s *Service) Hello(ctx context.Context, req protocol.HelloRequest) (protoco
 		}
 		x.FWVersion = d.FwVersion
 	})
-	if d.ClaimState == string(protocol.ClaimPending) {
-		s.Hub.Publish(ws.Msg{Type: ws.TypeDevicePending, DeviceID: d.ID, Data: model.DeviceFrom(d)})
-	}
 	s.Log.Info("device hello", "device", d.ID, "claim_state", d.ClaimState)
 	return protocol.HelloResponse{MQTTURL: s.MQTTPublicURL, MQTTUsername: d.ID, MQTTPassword: password,
 		ClaimState: protocol.ClaimState(d.ClaimState)}, nil
 }
 
-type AssignReq struct {
-	FarmID          int64    `json:"farm_id"`
-	ClusterName     string   `json:"cluster_name"`
-	GreenhouseNames []string `json:"greenhouse_names"`
+type RegisterReq struct {
+	ID          string `json:"id"`
+	ProductID   int64  `json:"product_id"`
+	FarmID      int64  `json:"farm_id"`
+	Greenhouses int    `json:"greenhouses"` // 0 → 5
 }
 
-func cleanName(s string) (string, bool) {
-	s = strings.TrimSpace(s)
-	return s, s != "" && utf8.RuneCountInString(s) <= 80
-}
-
-// DefaultConfig is config v1 for a newly assigned cluster.
+// DefaultConfig is config v1 for a newly registered cluster.
 func DefaultConfig(names []string) protocol.DeviceConfig {
 	cfg := protocol.DeviceConfig{ConfigVersion: 1, Floats: map[string]int{},
 		Thresholds: protocol.DefaultThresholds(), Telemetry: protocol.TelemetryCfg{RunningMS: 2000, IdleMS: 60000}}
@@ -119,12 +112,18 @@ func DefaultConfig(names []string) protocol.DeviceConfig {
 	return cfg
 }
 
-// Assign creates the cluster + greenhouses, marks the device assigned, then
-// (in the background) sends set_config v1; sync_schedule v1 follows the device's next status.
-func (s *Service) Assign(ctx context.Context, deviceID string, req AssignReq) (model.Cluster, error) {
-	name, ok := cleanName(req.ClusterName)
-	if !ok {
-		return model.Cluster{}, badReq("cluster_name required (≤ 80 chars)")
+// Register pre-registers a device before shipping: the device row, its cluster (named after the
+// id, greenhouses "Nhà 1..N") and config v1 in one transaction. The farm admin renames them later.
+// The device gets set_config at its first status (ingest resends while config_version < desired).
+func (s *Service) Register(ctx context.Context, req RegisterReq) (model.Cluster, error) {
+	if !protocol.ValidDeviceID(req.ID) {
+		return model.Cluster{}, badReq("invalid device id")
+	}
+	if req.Greenhouses == 0 {
+		req.Greenhouses = 5
+	}
+	if req.Greenhouses < 1 || req.Greenhouses > 5 {
+		return model.Cluster{}, badReq("greenhouses must be 1..5")
 	}
 	tx, err := s.Pool.Begin(ctx)
 	if err != nil {
@@ -133,37 +132,32 @@ func (s *Service) Assign(ctx context.Context, deviceID string, req AssignReq) (m
 	defer tx.Rollback(ctx)
 	q := s.Q.WithTx(tx)
 
-	dev, err := q.GetDevice(ctx, deviceID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return model.Cluster{}, model.Err(http.StatusNotFound, "not_found", "device not found")
-	} else if err != nil {
-		return model.Cluster{}, err
-	}
-	if dev.ClaimState != string(protocol.ClaimPending) {
-		return model.Cluster{}, model.Err(http.StatusConflict, "conflict", "device already assigned")
-	}
-	if len(req.GreenhouseNames) < 1 || len(req.GreenhouseNames) > int(dev.Greenhouses) {
-		return model.Cluster{}, badReq(fmt.Sprintf("greenhouse_names must have 1..%d entries", dev.Greenhouses))
-	}
-	names := make([]string, len(req.GreenhouseNames))
-	for i, n := range req.GreenhouseNames {
-		if names[i], ok = cleanName(n); !ok {
-			return model.Cluster{}, badReq(fmt.Sprintf("greenhouse name %d required (≤ 80 chars)", i+1))
-		}
-	}
 	farm, err := q.GetFarm(ctx, req.FarmID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return model.Cluster{}, badReq("farm not found")
 	} else if err != nil {
 		return model.Cluster{}, err
 	}
-
-	cfgJSON, _ := json.Marshal(DefaultConfig(names))
-	c, err := q.CreateCluster(ctx, store.CreateClusterParams{FarmID: farm.ID, DeviceID: dev.ID, Name: name,
-		ConfigVersion: 1, Config: cfgJSON, ScheduleVersion: 1})
+	dev, err := q.RegisterDevice(ctx, store.RegisterDeviceParams{ID: req.ID, ProductID: &req.ProductID, Greenhouses: int16(req.Greenhouses)})
 	var pgErr *pgconn.PgError
+	switch {
+	case errors.Is(err, pgx.ErrNoRows): // the id exists and is not a leftover pending device
+		return model.Cluster{}, model.Err(http.StatusConflict, "conflict", "device already registered")
+	case errors.As(err, &pgErr) && pgErr.Code == "23503":
+		return model.Cluster{}, badReq("product not found")
+	case err != nil:
+		return model.Cluster{}, err
+	}
+
+	names := make([]string, req.Greenhouses)
+	for i := range names {
+		names[i] = fmt.Sprintf("Nhà %d", i+1)
+	}
+	cfgJSON, _ := json.Marshal(DefaultConfig(names))
+	c, err := q.CreateCluster(ctx, store.CreateClusterParams{FarmID: farm.ID, DeviceID: dev.ID, Name: dev.ID,
+		ConfigVersion: 1, Config: cfgJSON, ScheduleVersion: 1})
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-		return model.Cluster{}, model.Err(http.StatusConflict, "conflict", "device already assigned")
+		return model.Cluster{}, model.Err(http.StatusConflict, "conflict", "device already registered")
 	} else if err != nil {
 		return model.Cluster{}, err
 	}
@@ -175,29 +169,23 @@ func (s *Service) Assign(ctx context.Context, deviceID string, req AssignReq) (m
 		}
 		ghs = append(ghs, g)
 	}
-	if err := q.SetDeviceClaim(ctx, store.SetDeviceClaimParams{ID: dev.ID, ClaimState: string(protocol.ClaimAssigned)}); err != nil {
-		return model.Cluster{}, err
-	}
 	if err := tx.Commit(ctx); err != nil {
 		return model.Cluster{}, err
 	}
 
 	st, _ := s.Live.Update(dev.ID, true, func(x *live.State) {
-		x.ClusterID, x.FarmID = &c.ID, &farm.ID
+		x.ClusterID, x.FarmID, x.ClaimState = &c.ID, &farm.ID, dev.ClaimState
 		x.DesiredConfig, x.DesiredSchedule = c.ConfigVersion, c.ScheduleVersion
 	})
-	dev.ClaimState = string(protocol.ClaimAssigned)
-	s.Hub.Publish(ws.Msg{Type: ws.TypeDevicePending, DeviceID: dev.ID, Data: model.DeviceFrom(dev)})
 	s.Hub.Publish(ws.Msg{Type: ws.TypeClusterState, FarmID: st.FarmID, ClusterID: st.ClusterID, DeviceID: dev.ID, Data: st})
-
-	// sync_schedule v1 follows from ingest's resend rule once the device's status reports config v1,
-	// which keeps config-before-schedule ordering without a second, racing sender.
-	go func() {
-		bg, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		if _, err := s.Syncer.SendConfig(bg, dev.ID, command.DefaultWait); err != nil {
-			s.Log.Error("assign: send config", "device", dev.ID, "err", err)
-		}
-	}()
+	if st.Online { // a leftover pending device already connected: push config now
+		go func() {
+			bg, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			if _, err := s.Syncer.SendConfig(bg, dev.ID, command.DefaultWait); err != nil {
+				s.Log.Error("register: send config", "device", dev.ID, "err", err)
+			}
+		}()
+	}
 	return model.ClusterFrom(c, ghs), nil
 }

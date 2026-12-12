@@ -15,6 +15,9 @@ SELECT * FROM clusters WHERE device_id = $1;
 -- name: ListClustersByFarm :many
 SELECT * FROM clusters WHERE farm_id = $1 ORDER BY id;
 
+-- name: SetClusterLabel :one
+UPDATE clusters SET label_id = $2 WHERE id = $1 RETURNING *;
+
 -- name: UpdateClusterConfig :one
 UPDATE clusters SET name = $2, config = $3, config_version = $4
 WHERE id = $1

@@ -1,14 +1,11 @@
 // Dev-only fake backend (VITE_MOCK=1 npm run dev). Patches fetch + WebSocket so the UI
 // runs without the Go server. Not bundled in production builds.
 // shortcut: covers only the Wave 1 endpoints; delete once the real backend is always available.
-import type { Cluster, Device, Farm, LiveState, Telemetry, WsMsg } from './api/types'
+import type { Cluster, Farm, LiveState, Telemetry, WsMsg } from './api/types'
 
 const farms: Farm[] = [{ id: 1, name: 'Trại mẫu Đà Lạt', address: '', timezone: 'Asia/Ho_Chi_Minh' }]
-const pending: Device[] = [
-  { id: 'sim-003', claim_state: 'pending', model: 'B8+E8v3-sim', fw_version: '0.1.0', greenhouses: 5, first_seen: new Date().toISOString(), last_seen: null, online: true },
-]
 const mkCluster = (id: number, dev: string, n = 5): Cluster => ({
-  id, farm_id: 1, device_id: dev, name: `Cụm ${id}`, config_version: 1, schedule_version: 1,
+  id, farm_id: 1, device_id: dev, label_id: null, name: `Cụm ${id}`, config_version: 1, schedule_version: 1,
   config: { config_version: 1, greenhouses: [], dosing_pairs: [{ no: 3, name: 'Rau lá', enabled: true }], thresholds: {} as never, telemetry: { running_ms: 2000, idle_ms: 60000 } },
   greenhouses: Array.from({ length: n }, (_, i) => ({ id: id * 10 + i, cluster_id: id, no: i + 1, name: `Nhà ${String.fromCharCode(64 + id)}${i + 1}`, enabled: true })),
 })
@@ -43,20 +40,18 @@ window.fetch = async (input, init) => {
   if (p === '/auth/login') return body.password === 'admin123' ? ((authed = true), json({ username: body.username })) : json({ error: { code: 'unauthorized', message: 'bad credentials' } }, 401)
   if (p === '/auth/logout') { authed = false; return new Response(null, { status: 204 }) }
   if (!authed) return json({ error: { code: 'unauthorized', message: 'login required' } }, 401)
-  if (p === '/me') return json({ id: 1, username: 'admin', role: 'superadmin', tenant: null })
+  if (p === '/me') return json({ id: 1, username: 'admin', role: 'superadmin', farm: null })
   if (p === '/farms' && m === 'GET') return json({ items: farms })
   if (p === '/farms' && m === 'POST') { const f = { id: farms.length + 1, address: '', timezone: 'Asia/Ho_Chi_Minh', ...body }; farms.push(f); return json(f) }
   let r = p.match(/^\/farms\/(\d+)$/)
   if (r && m === 'PATCH') { const f = farms.find((x) => x.id === +r![1])!; Object.assign(f, body); return json(f) }
   r = p.match(/^\/farms\/(\d+)\/overview$/)
-  if (r) return json({ farm: farms.find((x) => x.id === +r![1]), clusters: clusters.filter((c) => c.farm_id === +r![1]).map((c) => ({ cluster: c, live: live(c), open_alarms: c.id === 2 ? 1 : 0, active_greenhouse_no: null })) })
-  if (p === '/devices') return json({ items: pending })
-  r = p.match(/^\/devices\/([^/]+)\/assign$/)
-  if (r) {
-    const d = pending.splice(pending.findIndex((x) => x.id === r![1]), 1)[0]
-    const c = mkCluster(clusters.length + 1, d.id, body.greenhouse_names.length)
-    c.name = body.cluster_name; c.farm_id = body.farm_id
-    c.greenhouses.forEach((g, i) => (g.name = body.greenhouse_names[i]))
+  if (r) return json({ farm: farms.find((x) => x.id === +r![1]), labels: [], clusters: clusters.filter((c) => c.farm_id === +r![1]).map((c) => ({ cluster: c, live: live(c), open_alarms: c.id === 2 ? 1 : 0, active_greenhouse_no: null })) })
+  if (p === '/products') return json({ items: [] })
+  if (p === '/devices' && m === 'GET') return json({ items: [] })
+  if (p === '/devices' && m === 'POST') {
+    const c = mkCluster(clusters.length + 1, body.id, body.greenhouses)
+    c.name = body.id; c.farm_id = body.farm_id
     clusters.push(c)
     return json(c)
   }
@@ -93,12 +88,6 @@ class MockSocket extends EventTarget {
           this.onmessage?.(new MessageEvent('message', { data: JSON.stringify(m) }))
         }
       }, 1000)
-      if (pending.length < 2) setTimeout(() => {
-        const d: Device = { id: 'sim-004', claim_state: 'pending', model: 'B8+E8v3-sim', fw_version: '0.1.0', greenhouses: 3, first_seen: new Date().toISOString(), last_seen: null, online: true }
-        pending.push(d)
-        const now = new Date().toISOString()
-        this.onmessage?.(new MessageEvent('message', { data: JSON.stringify({ type: 'device_pending', farm_id: null, cluster_id: null, device_id: d.id, device_ts: null, received_at: now, pushed_at: now, data: d }) }))
-      }, 3000)
     }, 50)
   }
   send(_d: string) {}
