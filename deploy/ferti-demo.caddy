@@ -1,0 +1,16 @@
+# Rendered by scripts/deploy.sh into /etc/caddy/sites/ferti-demo.caddy.
+# The board demo and the simulator hub: anyone on them can drive the devices, so both sit
+# behind one login (user demo, password DEMO_PASS in /opt/ferti/.env; only its bcrypt hash is here).
+__BOARD_DOMAIN__ {
+	basic_auth {
+		demo __DEMO_HASH__
+	}
+	reverse_proxy 127.0.0.1:7008
+}
+
+__SIM_DOMAIN__ {
+	basic_auth {
+		demo __DEMO_HASH__
+	}
+	reverse_proxy 127.0.0.1:7007
+}

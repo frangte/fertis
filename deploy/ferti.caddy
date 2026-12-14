@@ -1,0 +1,19 @@
+# Rendered by scripts/deploy.sh into /etc/caddy/sites/ferti.caddy (__DOMAIN__ replaced).
+# The web app and its API on one origin: the session cookie and the WS same-origin check need it.
+# /internal/emqx/* (broker hooks) is never proxied: only EMQX on the docker network calls it.
+__DOMAIN__ {
+	handle /api/* {
+		reverse_proxy 127.0.0.1:8180
+	}
+
+	handle {
+		root * /opt/ferti/web
+		try_files {path} /index.html
+		encode zstd gzip
+		@hashed path /assets/*
+		header @hashed Cache-Control "public, max-age=31536000, immutable"
+		@unhashed not path /assets/*
+		header @unhashed Cache-Control "no-cache"
+		file_server
+	}
+}

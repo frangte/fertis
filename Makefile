@@ -6,7 +6,7 @@ ID ?= sim-001
 -include .env
 export
 
-.PHONY: env up infra down migrate server superadmin web build-sim sim sims board test e2e seed sqlc logs
+.PHONY: env up infra down migrate server superadmin web build-sim sim sims board test e2e seed sqlc logs deploy
 
 env:
 	@test -f .env || cp .env.example .env
@@ -47,6 +47,9 @@ board: ## hand-driven board demo (register $(BOARD) first); page at http://127.0
 
 test:
 	go test ./...
+
+deploy: ## build locally, ship to HOST (sinbad) and run behind its Caddy at DOMAIN
+	scripts/deploy.sh
 
 e2e:
 	scripts/e2e.sh

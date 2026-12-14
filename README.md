@@ -36,7 +36,7 @@ To show just the controller board without the full irrigation rig: register `boa
 
 ## Make targets
 
-`up`, `down`, `infra` (only emqx + db, with hooks pointed at a server on the host), `server` (backend on the host), `web` (Vite on the host), `migrate`, `seed`, `build-sim`, `sim ID=...`, `sims N=3`, `test`, `e2e`, `sqlc`, `logs`.
+`up`, `down`, `infra` (only emqx + db, with hooks pointed at a server on the host), `server` (backend on the host), `web` (Vite on the host), `migrate`, `seed`, `build-sim`, `sim ID=...`, `sims N=3`, `test`, `e2e`, `sqlc`, `logs`, `deploy` (`scripts/deploy.sh`: builds locally, runs it on `HOST`, default `sinbad`, with systemd, the host's Postgres 17 + TimescaleDB and native EMQX, behind its Caddy at `DOMAIN`, default `smartfarm.tinymap.live`).
 
 Backend development loop: `make infra && make server`, plus `make web` in another terminal.
 
