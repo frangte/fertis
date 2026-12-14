@@ -18,6 +18,10 @@ scripts/e2e.sh     # optional: acceptance test of every criterion (~6 min, uses 
 Then, in the management UI, open a cluster → **Chạy ngay** with recipe "Thử nhanh (demo)" and watch the 3D rig run the job.
 In the 3D UI, click any label to override a value or inject a fault, or run a prebuilt scenario.
 
+### Board-only demo (simpler)
+
+To show just the controller board without the full irrigation rig: register `board-001` on "Thiết bị", run `make board`, and open http://127.0.0.1:7008 next to that cluster's page in the management UI. Every relay, DI, and sensor slider on the board page is sent as real telemetry (board → EMQX → server → WS), so the cluster page updates live. The board runs no jobs, so it refuses **Chạy ngay**.
+
 `docker compose` (the plugin) works too: `make up COMPOSE="docker compose"`.
 
 ## Ports
@@ -42,6 +46,7 @@ Backend development loop: `make infra && make server`, plus `make web` in anothe
 |---|---|
 | `pkg/protocol` | MQTT contract (topics, payloads), the single source of truth |
 | `cmd/server`, `internal/server/*` | backend: `emqxhook`, `provision`, `ingest`, `live`, `ws`, `command`, `scheduler`, `alert`, `api`, `store` (sqlc) |
+| `cmd/boarddemo` | board-only demo: hand-set B8/E8 I/O and sensors sent as telemetry, page on 127.0.0.1:7008 |
 | `cmd/simdevice`, `internal/sim/*` | simulator: `plant` (physics), `hal` + `halsim` (B8/E8v3/RS485), `fw` (firmware), `scenario`, `device` (runtime), `hub` (7007 hub/peer), `web` (3D UI, embedded) |
 | `web/` | management UI (React 18 + Vite) |
 | `migrations/` | goose migrations (applied by the server at startup) |
