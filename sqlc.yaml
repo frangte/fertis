@@ -6,6 +6,7 @@ sql:
       - migrations/00001_init.sql
       - migrations/00003_tenants_users.sql
       - migrations/00004_drop_max_concurrent_pumps.sql
+      - migrations/00005_farm_is_tenant.sql
     queries: internal/server/store/queries
     gen:
       go:

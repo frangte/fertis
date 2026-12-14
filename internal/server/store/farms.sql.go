@@ -12,7 +12,7 @@ import (
 const createFarm = `-- name: CreateFarm :one
 INSERT INTO farms (name, address, timezone)
 VALUES ($1, $2, $3)
-RETURNING id, name, address, timezone, created_at, tenant_id
+RETURNING id, name, address, timezone, created_at
 `
 
 type CreateFarmParams struct {
@@ -30,13 +30,12 @@ func (q *Queries) CreateFarm(ctx context.Context, arg CreateFarmParams) (Farm, e
 		&i.Address,
 		&i.Timezone,
 		&i.CreatedAt,
-		&i.TenantID,
 	)
 	return i, err
 }
 
 const getFarm = `-- name: GetFarm :one
-SELECT id, name, address, timezone, created_at, tenant_id FROM farms WHERE id = $1
+SELECT id, name, address, timezone, created_at FROM farms WHERE id = $1
 `
 
 func (q *Queries) GetFarm(ctx context.Context, id int64) (Farm, error) {
@@ -48,13 +47,12 @@ func (q *Queries) GetFarm(ctx context.Context, id int64) (Farm, error) {
 		&i.Address,
 		&i.Timezone,
 		&i.CreatedAt,
-		&i.TenantID,
 	)
 	return i, err
 }
 
 const listFarms = `-- name: ListFarms :many
-SELECT id, name, address, timezone, created_at, tenant_id FROM farms ORDER BY id
+SELECT id, name, address, timezone, created_at FROM farms ORDER BY id
 `
 
 func (q *Queries) ListFarms(ctx context.Context) ([]Farm, error) {
@@ -72,7 +70,6 @@ func (q *Queries) ListFarms(ctx context.Context) ([]Farm, error) {
 			&i.Address,
 			&i.Timezone,
 			&i.CreatedAt,
-			&i.TenantID,
 		); err != nil {
 			return nil, err
 		}
@@ -88,17 +85,15 @@ const updateFarm = `-- name: UpdateFarm :one
 UPDATE farms
 SET name                 = COALESCE($1, name),
     address              = COALESCE($2, address),
-    timezone             = COALESCE($3, timezone),
-    tenant_id            = COALESCE($4, tenant_id)
-WHERE id = $5
-RETURNING id, name, address, timezone, created_at, tenant_id
+    timezone             = COALESCE($3, timezone)
+WHERE id = $4
+RETURNING id, name, address, timezone, created_at
 `
 
 type UpdateFarmParams struct {
 	Name     *string `json:"name"`
 	Address  *string `json:"address"`
 	Timezone *string `json:"timezone"`
-	TenantID *int64  `json:"tenant_id"`
 	ID       int64   `json:"id"`
 }
 
@@ -107,7 +102,6 @@ func (q *Queries) UpdateFarm(ctx context.Context, arg UpdateFarmParams) (Farm, e
 		arg.Name,
 		arg.Address,
 		arg.Timezone,
-		arg.TenantID,
 		arg.ID,
 	)
 	var i Farm
@@ -117,7 +111,6 @@ func (q *Queries) UpdateFarm(ctx context.Context, arg UpdateFarmParams) (Farm, e
 		&i.Address,
 		&i.Timezone,
 		&i.CreatedAt,
-		&i.TenantID,
 	)
 	return i, err
 }

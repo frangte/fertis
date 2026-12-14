@@ -90,10 +90,14 @@ func (s *Server) Routes() http.Handler {
 			r.Get("/alarms", s.listAlarms)
 			r.Post("/alarms/{id}/ack", s.ackAlarm)
 
-			// Tenant admins: run the devices of their own farms and manage their own users.
+			// Farm admins: run the devices of their own farm, its labels and its users.
 			r.Group(func(r chi.Router) {
 				r.Use(s.allow(roleSuper, roleAdmin))
 				r.Patch("/clusters/{id}/config", s.patchConfig)
+				r.Patch("/clusters/{id}/label", s.setClusterLabel)
+				r.Post("/labels", s.createLabel)
+				r.Patch("/labels/{id}", s.renameLabel)
+				r.Delete("/labels/{id}", s.deleteLabel)
 				r.Post("/clusters/{id}/ping", s.ping)
 				r.Post("/clusters/{id}/run-now", s.runNow)
 				r.Post("/clusters/{id}/stop", s.stop)
@@ -110,15 +114,19 @@ func (s *Server) Routes() http.Handler {
 				r.Delete("/users/{id}", s.deleteUser)
 			})
 
-			// Superadmin: installation — tenants, farms, device claiming.
+			// Superadmin: farms, the product catalog, device registration before shipping.
 			r.Group(func(r chi.Router) {
 				r.Use(s.allow(roleSuper))
-				r.Get("/tenants", s.listTenants)
-				r.Post("/tenants", s.createTenant)
 				r.Post("/farms", s.createFarm)
 				r.Patch("/farms/{id}", s.updateFarm)
+				r.Get("/products", s.listProducts)
+				r.Post("/products", s.createProduct)
+				r.Patch("/products/{id}", s.patchProduct)
+				r.Delete("/products/{id}", s.deleteProduct)
+				r.Put("/products/{id}/firmware", s.putFirmware)
+				r.Get("/products/{id}/firmware", s.getFirmware)
 				r.Get("/devices", s.listDevices)
-				r.Post("/devices/{id}/assign", s.assign)
+				r.Post("/devices", s.registerDevice)
 				r.Get("/devices/{id}/server-state", s.serverState)
 			})
 		})
@@ -215,9 +223,9 @@ func who(ctx context.Context) principal {
 	return p
 }
 
-// inFarm hides other tenants' farms as 404 so their existence does not leak.
+// inFarm hides other farms as 404 so their existence does not leak.
 func inFarm(ctx context.Context, farmID int64) error {
-	if p := who(ctx); p.Role == roleSuper || slices.Contains(p.FarmIds, farmID) {
+	if p := who(ctx); p.Role == roleSuper || (p.FarmID != nil && *p.FarmID == farmID) {
 		return nil
 	}
 	return model.Err(http.StatusNotFound, "not_found", "not found")
@@ -289,20 +297,20 @@ func (s *Server) logout(w http.ResponseWriter, _ *http.Request) {
 
 func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 	p := who(r.Context())
-	var tenant any
-	if p.TenantID != nil {
-		tenant = map[string]any{"id": *p.TenantID, "name": p.TenantName}
+	var farm any
+	if p.FarmID != nil {
+		farm = map[string]any{"id": *p.FarmID, "name": p.FarmName}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"id": p.ID, "username": p.Username, "role": p.Role, "tenant": tenant})
+	writeJSON(w, http.StatusOK, map[string]any{"id": p.ID, "username": p.Username, "role": p.Role, "farm": farm})
 }
 
-// ws scopes the live stream to the user's farms (nil = superadmin, everything).
+// ws scopes the live stream to the user's farm (nil = superadmin, everything).
 func (s *Server) ws(w http.ResponseWriter, r *http.Request) {
 	var farms map[int64]bool
 	if p := who(r.Context()); p.Role != roleSuper {
 		farms = map[int64]bool{}
-		for _, id := range p.FarmIds {
-			farms[id] = true
+		if p.FarmID != nil {
+			farms[*p.FarmID] = true
 		}
 	}
 	s.Hub.Serve(w, r, farms)

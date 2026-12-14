@@ -18,9 +18,16 @@ func hashPassword(pw string) (string, error) {
 	return string(h), err
 }
 
-// listUsers: superadmins see everyone, tenant admins their own tenant (TenantID filter).
+func validUsername(u string) (string, error) {
+	if u = strings.TrimSpace(u); len(u) < 3 || len(u) > 64 {
+		return "", badReq("username must be 3..64 characters")
+	}
+	return u, nil
+}
+
+// listUsers: superadmins see everyone, farm admins their own farm (FarmID filter).
 func (s *Server) listUsers(w http.ResponseWriter, r *http.Request) {
-	rows, err := s.Q.ListUsers(r.Context(), who(r.Context()).TenantID)
+	rows, err := s.Q.ListUsers(r.Context(), who(r.Context()).FarmID)
 	if err != nil {
 		s.writeErr(w, err)
 		return
@@ -33,29 +40,30 @@ func (s *Server) createUser(w http.ResponseWriter, r *http.Request) {
 		Username string `json:"username"`
 		Password string `json:"password"`
 		Role     string `json:"role"`
-		TenantID *int64 `json:"tenant_id"`
+		FarmID   *int64 `json:"farm_id"`
 	}
 	if err := decode(w, r, &req); err != nil {
 		s.writeErr(w, err)
 		return
 	}
 	if p := who(r.Context()); p.Role != roleSuper {
-		req.TenantID = p.TenantID // tenant admins create users only in their own tenant
+		req.FarmID = p.FarmID // farm admins create users only in their own farm
 		if req.Role == roleSuper {
 			s.writeErr(w, model.Err(http.StatusForbidden, "forbidden", "not allowed for your role"))
 			return
 		}
 	}
-	if req.Username = strings.TrimSpace(req.Username); len(req.Username) < 3 || len(req.Username) > 64 {
-		s.writeErr(w, badReq("username must be 3..64 characters"))
+	var err error
+	if req.Username, err = validUsername(req.Username); err != nil {
+		s.writeErr(w, err)
 		return
 	}
 	if req.Role != roleSuper && req.Role != roleAdmin && req.Role != roleMember {
 		s.writeErr(w, badReq("role must be superadmin, admin or member"))
 		return
 	}
-	if (req.Role == roleSuper) != (req.TenantID == nil) {
-		s.writeErr(w, badReq("superadmin has no tenant; admin and member need tenant_id"))
+	if (req.Role == roleSuper) != (req.FarmID == nil) {
+		s.writeErr(w, badReq("superadmin has no farm; admin and member need farm_id"))
 		return
 	}
 	hash, err := hashPassword(req.Password)
@@ -63,7 +71,7 @@ func (s *Server) createUser(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, err)
 		return
 	}
-	u, err := s.Q.CreateUser(r.Context(), store.CreateUserParams{Username: req.Username, PasswordHash: hash, Role: req.Role, TenantID: req.TenantID})
+	u, err := s.Q.CreateUser(r.Context(), store.CreateUserParams{Username: req.Username, PasswordHash: hash, Role: req.Role, FarmID: req.FarmID})
 	if err != nil {
 		s.writeErr(w, err)
 		return
@@ -71,7 +79,7 @@ func (s *Server) createUser(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, u)
 }
 
-// patchUser resets a password; the tenant filter keeps tenant admins inside their tenant.
+// patchUser resets a password; the farm filter keeps farm admins inside their farm.
 func (s *Server) patchUser(w http.ResponseWriter, r *http.Request) {
 	id, err := idParam(r)
 	if err != nil {
@@ -90,7 +98,7 @@ func (s *Server) patchUser(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, err)
 		return
 	}
-	n, err := s.Q.SetUserPassword(r.Context(), store.SetUserPasswordParams{ID: id, PasswordHash: hash, TenantID: who(r.Context()).TenantID})
+	n, err := s.Q.SetUserPassword(r.Context(), store.SetUserPasswordParams{ID: id, PasswordHash: hash, FarmID: who(r.Context()).FarmID})
 	if err == nil && n == 0 {
 		err = model.Err(http.StatusNotFound, "not_found", "user not found")
 	}
@@ -112,7 +120,7 @@ func (s *Server) deleteUser(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, badReq("you cannot delete your own account"))
 		return
 	}
-	n, err := s.Q.DeleteUser(r.Context(), store.DeleteUserParams{ID: id, TenantID: p.TenantID})
+	n, err := s.Q.DeleteUser(r.Context(), store.DeleteUserParams{ID: id, FarmID: p.FarmID})
 	if err == nil && n == 0 {
 		err = model.Err(http.StatusNotFound, "not_found", "user not found")
 	}
@@ -121,33 +129,4 @@ func (s *Server) deleteUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
-}
-
-func (s *Server) listTenants(w http.ResponseWriter, r *http.Request) {
-	rows, err := s.Q.ListTenants(r.Context())
-	if err != nil {
-		s.writeErr(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, model.Items[store.Tenant]{Items: rows})
-}
-
-func (s *Server) createTenant(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		Name string `json:"name"`
-	}
-	if err := decode(w, r, &req); err != nil {
-		s.writeErr(w, err)
-		return
-	}
-	if req.Name = strings.TrimSpace(req.Name); req.Name == "" || len(req.Name) > 120 {
-		s.writeErr(w, badReq("name required (≤ 120 chars)"))
-		return
-	}
-	t, err := s.Q.CreateTenant(r.Context(), req.Name)
-	if err != nil {
-		s.writeErr(w, err)
-		return
-	}
-	writeJSON(w, http.StatusCreated, t)
 }

@@ -109,6 +109,7 @@ Every command is acked exactly once: `{"seq":..,"cmd_id":"c-8812","ok":true,"dev
 ## Provisioning (HTTP, before MQTT)
 
 `POST /api/v1/devices/hello` `{id, claim_key, model, fw_version, greenhouses}` → `{mqtt_url, mqtt_username, mqtt_password, claim_state}`.
+The id must have been registered by a superadmin first (`POST /api/v1/devices`, before shipping); an unknown id gets `403` even with the right claim key.
 Each successful hello rotates the MQTT password (only its bcrypt hash is stored). The device saves the result to `data/{id}/creds.json` and calls hello again only if the file is missing or the broker rejects its credentials.
 On every `status` whose `config_version`/`schedule_version` is behind the server's, the server re-sends `set_config`/`sync_schedule`.
 

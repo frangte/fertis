@@ -6,11 +6,11 @@ Times are RFC3339 strings, ids of farms/clusters/... are numbers, device and job
 ## Conventions
 
 - Auth: a session cookie `ferti_session` (HttpOnly, SameSite=Lax, HMAC-signed, 7 days) set by `POST /auth/login`. Users live in the `users` table (bcrypt); the first superadmin is created with `make superadmin` (`server setuser`). Everything except `/auth/login`, `/devices/hello`, `/healthz` and `/internal/*` requires auth (`401`).
-- Tenancy: a tenant (nhà vườn) owns farms (`farms.tenant_id`). Roles:
-  - `superadmin` — no tenant, sees and does everything: tenants, farms (create, edit, hand to a tenant), device claiming.
-  - `admin` — its tenant's farms: everything on clusters (config, run-now, stop, reset-fault, ping), recipes, schedules; manages admin/member accounts of its own tenant.
-  - `member` — its tenant's farms: read only, plus `POST /alarms/{id}/ack`.
-  A route outside the role is `403 forbidden`; an id from another tenant is `404 not_found` (existence does not leak). List endpoints only return the tenant's rows.
+- Tenancy: a farm (trang trại) is the customer; each admin/member belongs to exactly one farm (`users.farm_id`). Roles:
+  - `superadmin` — no farm, sees and does everything: farms (create with their first admin, edit), products, device registration.
+  - `admin` — its farm: everything on clusters (config, label, run-now, stop, reset-fault, ping), labels, recipes, schedules; manages admin/member accounts of its farm.
+  - `member` — its farm: read only, plus `POST /alarms/{id}/ack`.
+  A route outside the role is `403 forbidden`; an id from another farm is `404 not_found` (existence does not leak). List endpoints only return the farm's rows.
 - Errors: HTTP 4xx/5xx with body `{"error":{"code":"not_found","message":"..."}}`. Codes: `bad_request, unauthorized, not_found, conflict, device_offline, timeout, internal`.
 - Lists return `{"items":[...]}`.
 - Commands (run-now, stop, reset-fault, ping, PATCH config) publish MQTT and **wait up to 5 s for the ack**, then return `CommandResult`. A missing ack returns `ack: null` (not an error); the 30 s no-ack alarm is raised separately.
@@ -21,9 +21,15 @@ Times are RFC3339 strings, ids of farms/clusters/... are numbers, device and job
 ```ts
 type Farm = { id: number; name: string; address: string; timezone: string }
 type Device = { id: string; claim_state: "pending"|"assigned"; model: string; fw_version: string; greenhouses: number;
-                first_seen: string; last_seen: string|null; online: boolean }
+                first_seen: string; last_seen: string|null; online: boolean;
+                product_id: number|null; product_name: string|null;
+                cluster_id: number|null; cluster_name: string|null; farm_id: number|null; farm_name: string|null }
+type Label = { id: number; farm_id: number; name: string }
+type Product = { id: number; code: string; name: string; description: string; fw_version: string;
+                 components: {name: string; qty: number}[]; created_at: string;
+                 firmware_filename: string|null; firmware_sha256: string|null; firmware_size: number|null; firmware_uploaded_at: string|null }
 type Greenhouse = { id: number; cluster_id: number; no: number; name: string; enabled: boolean }
-type Cluster = { id: number; farm_id: number; device_id: string; name: string; config_version: number;
+type Cluster = { id: number; farm_id: number; device_id: string; label_id: number|null; name: string; config_version: number;
                  schedule_version: number; config: DeviceConfig; greenhouses: Greenhouse[] }
 type DeviceConfig = /* protocol.DeviceConfig: config_version, greenhouses[], dosing_pairs[], floats, thresholds, telemetry */
 type Recipe = { id: number; farm_id: number; name: string; dosing_pair: number; pre_s: number; dose_s: number; flush_s: number;
@@ -58,21 +64,26 @@ type TelemetryPoint = { ts: string; seq: number|null /* null for bucketed */; pr
 |---|---|---|---|
 | POST | `/auth/login` | `{username, password}` | same as `/me` + Set-Cookie |
 | POST | `/auth/logout` | – | `204` |
-| GET | `/me` | – | `{id, username, role, tenant: {id, name} | null}` |
-| GET | `/tenants` | superadmin | `{items: {id, name, created_at}[]}` |
-| POST | `/tenants` | superadmin; `{name}` | `201 Tenant` |
-| GET | `/users` | superadmin: all; admin: own tenant | `{items: {id, username, role, tenant_id, created_at}[]}` |
-| POST | `/users` | `{username, password (8..72), role, tenant_id}`; an admin's users always go to its own tenant and cannot be superadmin | `201 User`; `409` username taken |
+| GET | `/me` | – | `{id, username, role, farm: {id, name} | null}` |
+| GET | `/users` | superadmin: all; admin: own farm | `{items: {id, username, role, farm_id, created_at}[]}` |
+| POST | `/users` | `{username, password (8..72), role, farm_id}`; an admin's users always go to its own farm and cannot be superadmin | `201 User`; `409` username taken |
 | PATCH | `/users/{id}` | `{password}` | `204` |
 | DELETE | `/users/{id}` | – (not yourself) | `204` |
-| POST | `/devices/hello` | `protocol.HelloRequest` (claim_key checked) | `protocol.HelloResponse` |
-| GET | `/devices` | `?claim_state=pending` | `{items: Device[]}` |
-| POST | `/devices/{id}/assign` | `{farm_id, cluster_name, greenhouse_names: string[]}` (1..N names, N = device greenhouses) | `Cluster`. Then sends `set_config` v1 and `sync_schedule`. |
+| POST | `/devices/hello` | `protocol.HelloRequest` (claim_key checked; the id must be registered, else `403`) | `protocol.HelloResponse` |
+| GET | `/devices` | superadmin | `{items: Device[]}` |
+| POST | `/devices` | superadmin; `{id, product_id, farm_id, greenhouses? (1..5, default 5)}` — registration before shipping | `201 Cluster`: created with it (name = id, greenhouses "Nhà 1..N", config v1). The device gets `set_config` at its first status. `409` id already registered. |
+| GET/POST | `/products` | superadmin; `{code, name, description?, fw_version?, components?: {name, qty}[]}` | list / `201 Product`; `409` code taken |
+| PATCH/DELETE | `/products/{id}` | superadmin; any subset of the POST fields | `Product` / `204` (`409` if devices use it) |
+| PUT | `/products/{id}/firmware` | superadmin; raw file body (≤ 16 MiB), `?filename=` | `{filename, sha256, size}` (replaces the previous file) |
+| GET | `/products/{id}/firmware` | superadmin | the file (`application/octet-stream`) |
 | GET | `/devices/{id}/server-state` | – | `ServerState` (below) |
 | GET | `/farms` | – | `{items: Farm[]}` |
-| POST | `/farms` | `{name, address?, timezone?}` | `201 Farm` |
-| PATCH | `/farms/{id}` | any subset of the Farm fields, plus `tenant_id` to hand the farm to a tenant | `Farm` |
-| GET | `/farms/{id}/overview` | – | `{farm: Farm, clusters: {cluster: Cluster, live: LiveState, open_alarms: number, active_greenhouse_no: number|null}[]}` |
+| POST | `/farms` | superadmin; `{name, address?, timezone?, admin?: {username, password}}` — the admin account is created in the same transaction | `201 Farm`; `409` username taken (no farm is created) |
+| PATCH | `/farms/{id}` | superadmin; any subset of the Farm fields | `Farm` |
+| GET | `/farms/{id}/overview` | – | `{farm: Farm, labels: Label[], clusters: {cluster: Cluster, live: LiveState, open_alarms: number, active_greenhouse_no: number|null}[]}` |
+| POST | `/labels` | admin; `{farm_id, name}` | `201 Label`; `409` name taken in the farm |
+| PATCH/DELETE | `/labels/{id}` | admin; `{name}` | `Label` / `204` (its clusters lose the label) |
+| PATCH | `/clusters/{id}/label` | admin; `{label_id: number|null}` (a label of the cluster's farm) | `{id, label_id}` — no config bump, the device never sees labels |
 | GET | `/clusters/{id}` | – | `{cluster: Cluster, live: LiveState}` |
 | PATCH | `/clusters/{id}/config` | `{name?, greenhouses?: {no,name,enabled}[], dosing_pairs?: {no,name,enabled}[], thresholds?: Partial<Thresholds>, floats?, telemetry?, circulation?: {enabled, recipe_id, rest_s, from_min, to_min}}` | `CommandResult` (bumps config_version, sends set_config) |
 | POST | `/clusters/{id}/run-now` | `{greenhouse_no, recipe_id}` | `CommandResult` with `job_id` (the job row is created as `manual`) |
@@ -102,13 +113,13 @@ type ServerState = { device_id: string; cluster_id: number|null; online: boolean
 
 ## WebSocket `/api/v1/ws`
 
-Cookie auth. A tenant user only ever receives its tenant's farms (no `device_pending`, no alarms of unassigned devices), whatever it subscribes to; farms handed to the tenant after connect show after a reconnect. After connecting, the client sends:
+Cookie auth. A farm user only ever receives its own farm (no alarms of unassigned devices), whatever it subscribes to. After connecting, the client sends:
 ```json
 {"op":"subscribe","farm_id":1}        // or {"op":"subscribe","cluster_id":3}; repeatable; {"op":"unsubscribe",...}
 ```
 The server pushes envelopes:
 ```ts
-type WsMsg = { type: "cluster_state"|"telemetry"|"job_update"|"alarm"|"device_pending"|"cmd_ack";
+type WsMsg = { type: "cluster_state"|"telemetry"|"job_update"|"alarm"|"cmd_ack";
                farm_id: number|null; cluster_id: number|null; device_id: string;
                device_ts: string|null; received_at: string; pushed_at: string; data: any }
 ```
@@ -118,7 +129,6 @@ type WsMsg = { type: "cluster_state"|"telemetry"|"job_update"|"alarm"|"device_pe
 | `cluster_state` | LiveState (on status change, online/offline) | farm/cluster |
 | `job_update` | Job | farm/cluster |
 | `alarm` | Alarm (raised, cleared or acked) | farm/cluster (alarms without a cluster go to everyone) |
-| `device_pending` | Device (new, a pending device's status/online changed, or just assigned: `claim_state:"assigned"` means remove it from "Chờ gán") | **all** clients |
 | `cmd_ack` | Command | farm/cluster |
 
 Latency budget: ingest pushes to WS **before** the DB write (the DB write is batched off the hot path). Each client has a bounded send buffer; on overflow the oldest telemetry messages are dropped, other types are never dropped. Server ping every 20 s.

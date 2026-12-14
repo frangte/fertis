@@ -10,7 +10,9 @@
     "jobs": "Job history",
     "alarms": "Alarms",
     "logout": "Log out",
-    "admin": "Admin"
+    "admin": "Admin",
+    "products": "Products",
+    "devices": "Devices"
   },
   "ws": {
     "open": "Live",
@@ -35,26 +37,65 @@
     "forbidden": "You are not allowed to do this"
   },
   "admin": {
-    "tenants": "Customers",
-    "tenantsHint": "Hand a farm to a customer with \"Edit farm\" on the Overview page.",
-    "tenant": "Customer",
-    "noTenant": "— Not assigned —",
-    "pickTenant": "Pick a customer",
-    "tenantName": "Customer name",
-    "addTenant": "Add customer",
-    "noTenants": "No customers yet.",
-    "noFarms": "No farms yet",
+    "farm": "Farm",
+    "pickFarm": "Pick a farm",
     "users": "Accounts",
     "addUser": "Add account",
     "role": "Role",
     "roles": {
       "superadmin": "System admin",
-      "admin": "Customer admin",
+      "admin": "Farm admin",
       "member": "Member (view only)"
     },
     "setPassword": "Change password",
     "setPasswordFor": "Change password — {{name}}",
     "newPassword": "New password (≥ 8 chars)",
     "deleteConfirm": "Delete account {{name}}?"
+  },
+  "farm": {
+    "emptyMember": "Your account does not belong to a farm yet. Contact the Ferti admin.",
+    "adminAccount": "Farm admin account"
+  },
+  "label": {
+    "title": "Label",
+    "manage": "Manage labels",
+    "hint": "Labels group the clusters of a farm (e.g. \"Zone A\"). Deleting a label moves its clusters to \"No label\".",
+    "name": "Label name",
+    "add": "Add",
+    "empty": "No labels yet.",
+    "none": "No label"
+  },
+  "product": {
+    "title": "Products",
+    "add": "Add product",
+    "edit": "Edit product",
+    "empty": "No products yet.",
+    "code": "Product code",
+    "name": "Product name",
+    "description": "Description",
+    "fwVersion": "Firmware version",
+    "components": "Components",
+    "componentName": "Component name",
+    "qty": "Qty",
+    "addComponent": "Add component",
+    "noFirmware": "No firmware file",
+    "upload": "Upload firmware",
+    "uploading": "Uploading…",
+    "deleteConfirm": "Delete product {{name}}?"
+  },
+  "device": {
+    "title": "Devices",
+    "hint": "Register devices before shipping. Unregistered devices are refused when they connect.",
+    "register": "Register device",
+    "id": "Device ID (printed on the board)",
+    "product": "Product",
+    "pickProduct": "Pick a product",
+    "farm": "Farm",
+    "cluster": "Cluster",
+    "status": "Status",
+    "greenhouses": "Greenhouses",
+    "neverSeen": "Never connected",
+    "empty": "No devices registered yet.",
+    "registerHint": "The cluster is created right away (named after the ID, greenhouses \"Nhà 1..N\"). The farm admin renames and labels it later. The device gets its config on first connect."
   }
 }

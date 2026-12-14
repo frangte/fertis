@@ -178,7 +178,7 @@ func setUser(args []string) error {
 	fs := flag.NewFlagSet("setuser", flag.ExitOnError)
 	username := fs.String("username", "", "login name")
 	role := fs.String("role", "superadmin", "superadmin | admin | member")
-	tenant := fs.Int64("tenant", 0, "tenant id (admin and member only)")
+	farm := fs.Int64("farm", 0, "farm id (admin and member only)")
 	_ = fs.Parse(args)
 	pass, _ := bufio.NewReader(os.Stdin).ReadString('\n')
 	pass = strings.TrimRight(pass, "\r\n")
@@ -189,9 +189,9 @@ func setUser(args []string) error {
 	if err != nil {
 		return err
 	}
-	var tid *int64
-	if *tenant > 0 {
-		tid = tenant
+	var fid *int64
+	if *farm > 0 {
+		fid = farm
 	}
 	ctx := context.Background()
 	pool, err := pgxpool.New(ctx, os.Getenv("DATABASE_URL"))
@@ -199,7 +199,7 @@ func setUser(args []string) error {
 		return err
 	}
 	defer pool.Close()
-	if err := store.New(pool).UpsertUser(ctx, store.UpsertUserParams{Username: *username, PasswordHash: string(hash), Role: *role, TenantID: tid}); err != nil {
+	if err := store.New(pool).UpsertUser(ctx, store.UpsertUserParams{Username: *username, PasswordHash: string(hash), Role: *role, FarmID: fid}); err != nil {
 		return err
 	}
 	fmt.Printf("user %q (%s) saved\n", *username, *role)

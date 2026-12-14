@@ -37,7 +37,7 @@ WHERE (sqlc.narg(cluster_id)::bigint IS NULL OR j.cluster_id = sqlc.narg(cluster
   AND (sqlc.narg(from_ts)::timestamptz IS NULL OR j.start_at >= sqlc.narg(from_ts))
   AND (sqlc.narg(to_ts)::timestamptz IS NULL OR j.start_at <= sqlc.narg(to_ts))
   AND (sqlc.narg(farm_id)::bigint IS NULL OR j.cluster_id IN (SELECT id FROM clusters WHERE farm_id = sqlc.narg(farm_id)))
-  AND (sqlc.narg(tenant_id)::bigint IS NULL OR j.cluster_id IN (SELECT c.id FROM clusters c JOIN farms f ON f.id = c.farm_id WHERE f.tenant_id = sqlc.narg(tenant_id)))
+  AND (sqlc.narg(scope_farm_id)::bigint IS NULL OR j.cluster_id IN (SELECT id FROM clusters WHERE farm_id = sqlc.narg(scope_farm_id)))
 ORDER BY j.start_at DESC
 LIMIT sqlc.arg(lim);
 

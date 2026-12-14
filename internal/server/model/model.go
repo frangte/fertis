@@ -12,32 +12,15 @@ import (
 	"ferti/pkg/protocol"
 )
 
-type Device struct {
-	ID          string     `json:"id"`
-	ClaimState  string     `json:"claim_state"`
-	Model       string     `json:"model"`
-	FWVersion   string     `json:"fw_version"`
-	Greenhouses int        `json:"greenhouses"`
-	FirstSeen   time.Time  `json:"first_seen"`
-	LastSeen    *time.Time `json:"last_seen"`
-	Online      bool       `json:"online"`
-}
-
-func DeviceFrom(d store.Device) Device {
-	return Device{ID: d.ID, ClaimState: d.ClaimState, Model: d.Model, FWVersion: d.FwVersion,
-		Greenhouses: int(d.Greenhouses), FirstSeen: d.FirstSeen, LastSeen: d.LastSeen, Online: d.Online}
-}
-
 type Farm struct {
 	ID       int64  `json:"id"`
 	Name     string `json:"name"`
 	Address  string `json:"address"`
 	Timezone string `json:"timezone"`
-	TenantID *int64 `json:"tenant_id"`
 }
 
 func FarmFrom(f store.Farm) Farm {
-	return Farm{ID: f.ID, Name: f.Name, Address: f.Address, Timezone: f.Timezone, TenantID: f.TenantID}
+	return Farm{ID: f.ID, Name: f.Name, Address: f.Address, Timezone: f.Timezone}
 }
 
 type Greenhouse struct {
@@ -56,6 +39,7 @@ type Cluster struct {
 	ID              int64                 `json:"id"`
 	FarmID          int64                 `json:"farm_id"`
 	DeviceID        string                `json:"device_id"`
+	LabelID         *int64                `json:"label_id"`
 	Name            string                `json:"name"`
 	ConfigVersion   int64                 `json:"config_version"`
 	ScheduleVersion int64                 `json:"schedule_version"`
@@ -64,7 +48,7 @@ type Cluster struct {
 }
 
 func ClusterFrom(c store.Cluster, ghs []store.Greenhouse) Cluster {
-	out := Cluster{ID: c.ID, FarmID: c.FarmID, DeviceID: c.DeviceID, Name: c.Name,
+	out := Cluster{ID: c.ID, FarmID: c.FarmID, DeviceID: c.DeviceID, LabelID: c.LabelID, Name: c.Name,
 		ConfigVersion: c.ConfigVersion, ScheduleVersion: c.ScheduleVersion, Greenhouses: []Greenhouse{}}
 	_ = json.Unmarshal(c.Config, &out.Config) // written only by us; an empty {} decodes to zero config
 	for _, g := range ghs {

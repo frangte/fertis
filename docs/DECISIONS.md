@@ -129,6 +129,13 @@ One line each: decision — reason. Spec = docs/SPEC.md. Agents report theirs; t
 - Session cookie still carries the username; the user is reloaded per request, so deleting a user logs it out at once. A password change does not end other sessions (would need `password_changed_at`).
 - Members have no Stop button — the user's call: members only view and ack alarms.
 
+## Farm is the tenant, products, pre-registered devices (2026-12-11)
+- Replaces the tenant part above: "nhà vườn → trang trại → assign" was too confusing. A farm (trang trại) is the customer; `users.farm_id`; the `tenants` table is gone (migration 00005 moves each user to its tenant's first farm).
+- Grouping inside a farm is a `labels` table (admin-managed, one label per cluster, `ON DELETE SET NULL`), not several farms.
+- `products` = the smartfarm kits sold (code, components JSON, fw_version); the current firmware file lives in `product_firmware` (BYTEA, one per product, ≤ 16 MiB) so product lists never read binaries.
+- Devices are registered by the superadmin before shipping (`POST /devices`: id + product + farm). That creates the cluster with defaults in the same transaction; there is no "Chờ gán" step and no `device_pending` WS message. Hello keeps the shared claim key and also refuses unknown ids (403). The device's farm comes from `clusters.farm_id` (1:1), not a copy on `devices`.
+- A device still `pending` from before (hello inserted rows) can still be registered; `make sims` needs its ids registered first.
+
 ## Circulation (2026-12-10)
 
 - The cycle runs on the device, from `set_config`, not as server jobs. It keeps running when offline. It needs no ~230 job rows a day per cluster and no ~460-job `sync_schedule` (too big for an ESP32).

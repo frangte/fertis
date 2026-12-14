@@ -10,34 +10,23 @@ import (
 	"time"
 )
 
-const createTenant = `-- name: CreateTenant :one
-INSERT INTO tenants (name) VALUES ($1) RETURNING id, name, created_at
-`
-
-func (q *Queries) CreateTenant(ctx context.Context, name string) (Tenant, error) {
-	row := q.db.QueryRow(ctx, createTenant, name)
-	var i Tenant
-	err := row.Scan(&i.ID, &i.Name, &i.CreatedAt)
-	return i, err
-}
-
 const createUser = `-- name: CreateUser :one
-INSERT INTO users (username, password_hash, role, tenant_id) VALUES ($1, $2, $3, $4)
-RETURNING id, username, role, tenant_id, created_at
+INSERT INTO users (username, password_hash, role, farm_id) VALUES ($1, $2, $3, $4)
+RETURNING id, username, role, farm_id, created_at
 `
 
 type CreateUserParams struct {
 	Username     string `json:"username"`
 	PasswordHash string `json:"password_hash"`
 	Role         string `json:"role"`
-	TenantID     *int64 `json:"tenant_id"`
+	FarmID       *int64 `json:"farm_id"`
 }
 
 type CreateUserRow struct {
 	ID        int64     `json:"id"`
 	Username  string    `json:"username"`
 	Role      string    `json:"role"`
-	TenantID  *int64    `json:"tenant_id"`
+	FarmID    *int64    `json:"farm_id"`
 	CreatedAt time.Time `json:"created_at"`
 }
 
@@ -46,14 +35,14 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (CreateU
 		arg.Username,
 		arg.PasswordHash,
 		arg.Role,
-		arg.TenantID,
+		arg.FarmID,
 	)
 	var i CreateUserRow
 	err := row.Scan(
 		&i.ID,
 		&i.Username,
 		&i.Role,
-		&i.TenantID,
+		&i.FarmID,
 		&i.CreatedAt,
 	)
 	return i, err
@@ -61,16 +50,16 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (CreateU
 
 const deleteUser = `-- name: DeleteUser :execrows
 DELETE FROM users
-WHERE id = $1 AND ($2::bigint IS NULL OR tenant_id = $2)
+WHERE id = $1 AND ($2::bigint IS NULL OR farm_id = $2)
 `
 
 type DeleteUserParams struct {
-	ID       int64  `json:"id"`
-	TenantID *int64 `json:"tenant_id"`
+	ID     int64  `json:"id"`
+	FarmID *int64 `json:"farm_id"`
 }
 
 func (q *Queries) DeleteUser(ctx context.Context, arg DeleteUserParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteUser, arg.ID, arg.TenantID)
+	result, err := q.db.Exec(ctx, deleteUser, arg.ID, arg.FarmID)
 	if err != nil {
 		return 0, err
 	}
@@ -78,24 +67,22 @@ func (q *Queries) DeleteUser(ctx context.Context, arg DeleteUserParams) (int64, 
 }
 
 const getPrincipal = `-- name: GetPrincipal :one
-SELECT u.id, u.username, u.password_hash, u.role, u.tenant_id, COALESCE(t.name, '')::text AS tenant_name,
-       COALESCE((SELECT array_agg(f.id) FROM farms f WHERE f.tenant_id = u.tenant_id), '{}')::bigint[] AS farm_ids
+SELECT u.id, u.username, u.password_hash, u.role, u.farm_id, COALESCE(f.name, '')::text AS farm_name
 FROM users u
-LEFT JOIN tenants t ON t.id = u.tenant_id
+LEFT JOIN farms f ON f.id = u.farm_id
 WHERE u.username = $1
 `
 
 type GetPrincipalRow struct {
-	ID           int64   `json:"id"`
-	Username     string  `json:"username"`
-	PasswordHash string  `json:"password_hash"`
-	Role         string  `json:"role"`
-	TenantID     *int64  `json:"tenant_id"`
-	TenantName   string  `json:"tenant_name"`
-	FarmIds      []int64 `json:"farm_ids"`
+	ID           int64  `json:"id"`
+	Username     string `json:"username"`
+	PasswordHash string `json:"password_hash"`
+	Role         string `json:"role"`
+	FarmID       *int64 `json:"farm_id"`
+	FarmName     string `json:"farm_name"`
 }
 
-// The logged-in user plus the farms of its tenant (empty for superadmins, who see every farm).
+// The logged-in user plus its farm (NULL for superadmins, who see every farm).
 func (q *Queries) GetPrincipal(ctx context.Context, username string) (GetPrincipalRow, error) {
 	row := q.db.QueryRow(ctx, getPrincipal, username)
 	var i GetPrincipalRow
@@ -104,40 +91,15 @@ func (q *Queries) GetPrincipal(ctx context.Context, username string) (GetPrincip
 		&i.Username,
 		&i.PasswordHash,
 		&i.Role,
-		&i.TenantID,
-		&i.TenantName,
-		&i.FarmIds,
+		&i.FarmID,
+		&i.FarmName,
 	)
 	return i, err
 }
 
-const listTenants = `-- name: ListTenants :many
-SELECT id, name, created_at FROM tenants ORDER BY id
-`
-
-func (q *Queries) ListTenants(ctx context.Context) ([]Tenant, error) {
-	rows, err := q.db.Query(ctx, listTenants)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []Tenant{}
-	for rows.Next() {
-		var i Tenant
-		if err := rows.Scan(&i.ID, &i.Name, &i.CreatedAt); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listUsers = `-- name: ListUsers :many
-SELECT id, username, role, tenant_id, created_at FROM users
-WHERE $1::bigint IS NULL OR tenant_id = $1
+SELECT id, username, role, farm_id, created_at FROM users
+WHERE $1::bigint IS NULL OR farm_id = $1
 ORDER BY id
 `
 
@@ -145,12 +107,12 @@ type ListUsersRow struct {
 	ID        int64     `json:"id"`
 	Username  string    `json:"username"`
 	Role      string    `json:"role"`
-	TenantID  *int64    `json:"tenant_id"`
+	FarmID    *int64    `json:"farm_id"`
 	CreatedAt time.Time `json:"created_at"`
 }
 
-func (q *Queries) ListUsers(ctx context.Context, tenantID *int64) ([]ListUsersRow, error) {
-	rows, err := q.db.Query(ctx, listUsers, tenantID)
+func (q *Queries) ListUsers(ctx context.Context, farmID *int64) ([]ListUsersRow, error) {
+	rows, err := q.db.Query(ctx, listUsers, farmID)
 	if err != nil {
 		return nil, err
 	}
@@ -162,7 +124,7 @@ func (q *Queries) ListUsers(ctx context.Context, tenantID *int64) ([]ListUsersRo
 			&i.ID,
 			&i.Username,
 			&i.Role,
-			&i.TenantID,
+			&i.FarmID,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err
@@ -177,17 +139,17 @@ func (q *Queries) ListUsers(ctx context.Context, tenantID *int64) ([]ListUsersRo
 
 const setUserPassword = `-- name: SetUserPassword :execrows
 UPDATE users SET password_hash = $1
-WHERE id = $2 AND ($3::bigint IS NULL OR tenant_id = $3)
+WHERE id = $2 AND ($3::bigint IS NULL OR farm_id = $3)
 `
 
 type SetUserPasswordParams struct {
 	PasswordHash string `json:"password_hash"`
 	ID           int64  `json:"id"`
-	TenantID     *int64 `json:"tenant_id"`
+	FarmID       *int64 `json:"farm_id"`
 }
 
 func (q *Queries) SetUserPassword(ctx context.Context, arg SetUserPasswordParams) (int64, error) {
-	result, err := q.db.Exec(ctx, setUserPassword, arg.PasswordHash, arg.ID, arg.TenantID)
+	result, err := q.db.Exec(ctx, setUserPassword, arg.PasswordHash, arg.ID, arg.FarmID)
 	if err != nil {
 		return 0, err
 	}
@@ -195,16 +157,16 @@ func (q *Queries) SetUserPassword(ctx context.Context, arg SetUserPasswordParams
 }
 
 const upsertUser = `-- name: UpsertUser :exec
-INSERT INTO users (username, password_hash, role, tenant_id) VALUES ($1, $2, $3, $4)
+INSERT INTO users (username, password_hash, role, farm_id) VALUES ($1, $2, $3, $4)
 ON CONFLICT (username) DO UPDATE
-SET password_hash = excluded.password_hash, role = excluded.role, tenant_id = excluded.tenant_id
+SET password_hash = excluded.password_hash, role = excluded.role, farm_id = excluded.farm_id
 `
 
 type UpsertUserParams struct {
 	Username     string `json:"username"`
 	PasswordHash string `json:"password_hash"`
 	Role         string `json:"role"`
-	TenantID     *int64 `json:"tenant_id"`
+	FarmID       *int64 `json:"farm_id"`
 }
 
 func (q *Queries) UpsertUser(ctx context.Context, arg UpsertUserParams) error {
@@ -212,7 +174,7 @@ func (q *Queries) UpsertUser(ctx context.Context, arg UpsertUserParams) error {
 		arg.Username,
 		arg.PasswordHash,
 		arg.Role,
-		arg.TenantID,
+		arg.FarmID,
 	)
 	return err
 }

@@ -36,7 +36,7 @@ func TestFanOutBySubscription(t *testing.T) {
 
 	h.Publish(Msg{Type: TypeTelemetry, FarmID: i64(2), ClusterID: i64(20), DeviceID: "other"})
 	h.Publish(Msg{Type: TypeTelemetry, FarmID: i64(1), ClusterID: i64(10), DeviceID: "mine", Data: map[string]int{"seq": 7}})
-	h.Publish(Msg{Type: TypeDevicePending, DeviceID: "new"})
+	h.Publish(Msg{Type: TypeAlarm, DeviceID: "unassigned"})
 
 	var got []Msg
 	for len(got) < 2 {
@@ -46,7 +46,7 @@ func TestFanOutBySubscription(t *testing.T) {
 		}
 		got = append(got, m)
 	}
-	if got[0].DeviceID != "mine" || got[1].Type != TypeDevicePending {
+	if got[0].DeviceID != "mine" || got[1].Type != TypeAlarm {
 		t.Fatalf("wrong routing: %+v", got)
 	}
 	if got[0].PushedAt.IsZero() || got[0].ReceivedAt.IsZero() {
@@ -95,7 +95,7 @@ func TestScopedClientSeesOnlyItsFarms(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.CloseNow()
-	// Subscribing to another tenant's farm must not leak it.
+	// Subscribing to another farm must not leak it.
 	for _, f := range []int{1, 2} {
 		if err := wsjson.Write(ctx, conn, map[string]any{"op": "subscribe", "farm_id": f}); err != nil {
 			t.Fatal(err)
@@ -104,7 +104,6 @@ func TestScopedClientSeesOnlyItsFarms(t *testing.T) {
 	time.Sleep(100 * time.Millisecond)
 
 	h.Publish(Msg{Type: TypeTelemetry, FarmID: i64(2), ClusterID: i64(20), DeviceID: "other"})
-	h.Publish(Msg{Type: TypeDevicePending, DeviceID: "new"})
 	h.Publish(Msg{Type: TypeAlarm, DeviceID: "unassigned"})
 	h.Publish(Msg{Type: TypeTelemetry, FarmID: i64(1), ClusterID: i64(10), DeviceID: "mine"})
 

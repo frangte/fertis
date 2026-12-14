@@ -1,6 +1,6 @@
 // Command e2e checks the acceptance criteria (docs/SPEC.md §13) against a running
 // stack (make up, or make infra + make server). It starts its own simulators with
-// run-unique ids on a dedicated hub port, creates its own farm, and prints PASS/FAIL
+// run-unique ids on a dedicated hub port, registers them into its own product and farm, and prints PASS/FAIL
 // per criterion. Run it through scripts/e2e.sh.
 package main
 
@@ -425,63 +425,42 @@ func main() {
 	hs := &hubStream{last: map[string]simapi.Snapshot{}}
 	go hs.run(ctx)
 
-	// ---- 1: pending within 5 s
-	var lastStart time.Time
+	// ---- 1: superadmin registers the 3 devices (product + farm) before they ever connect
+	var product, farm struct {
+		ID int64 `json:"id"`
+	}
+	_, _ = api("POST", "/products", map[string]any{"code": "E2E-" + run, "name": "E2E kit " + run, "fw_version": "0.1.0",
+		"components": []map[string]any{{"name": "B8+E8", "qty": 1}}}, &product)
+	_, _ = api("POST", "/farms", map[string]any{"name": "E2E " + run}, &farm)
+	bs := &backendStream{}
+	go bs.run(ctx, farm.ID)
+	clusters := make([]cluster, 3)
+	ok1 := product.ID > 0 && farm.ID > 0
 	for i, id := range ids {
+		code, err := api("POST", "/devices", map[string]any{"id": id, "product_id": product.ID, "farm_id": farm.ID}, &clusters[i])
+		if err != nil || code != http.StatusCreated {
+			ok1 = false
+			step("register %s: HTTP %d %v", id, code, err)
+		}
+	}
+	report(1, ok1, "product, farm and 3 devices registered before the sims start")
+	if !ok1 {
+		fmt.Println("cannot continue without registered devices")
+		os.Exit(1)
+	}
+
+	// ---- 2: boot → hello → set_config v1 acked; default greenhouse names visible in the 3D UI snapshot
+	ok2, worst := true, time.Duration(0)
+	for i, id := range ids {
+		t0 := time.Now()
 		s, err := startSim(id, dataDir, i+1)
 		if err != nil {
 			fmt.Println("start sim:", err)
 			os.Exit(1)
 		}
 		sims = append(sims, s)
-		lastStart = time.Now()
 		time.Sleep(300 * time.Millisecond) // the first one should win the hub port
-	}
-	pendingOK := waitFor(5*time.Second, func() bool {
-		var r struct {
-			Items []struct {
-				ID string `json:"id"`
-			} `json:"items"`
-		}
-		_, _ = api("GET", "/devices?claim_state=pending", nil, &r)
-		n := 0
-		for _, d := range r.Items {
-			for _, id := range ids {
-				if d.ID == id {
-					n++
-				}
-			}
-		}
-		return n == 3
-	})
-	report(1, pendingOK, "3 devices pending %.1fs after the last sim started", time.Since(lastStart).Seconds())
-	if !pendingOK {
-		fmt.Println("cannot continue without devices; see sim logs in", dataDir)
-		os.Exit(1)
-	}
-
-	// ---- 2: assign → set_config ack ≤ 2 s; names visible in the 3D UI snapshot
-	var farm struct {
-		ID int64 `json:"id"`
-	}
-	_, _ = api("POST", "/farms", map[string]any{"name": "E2E " + run}, &farm)
-	bs := &backendStream{}
-	go bs.run(ctx, farm.ID)
-	clusters := make([]cluster, 3)
-	ok2, worst := true, time.Duration(0)
-	for i, id := range ids {
-		names := make([]string, 5)
-		for g := range names {
-			names[g] = fmt.Sprintf("E2E %d-%d", i+1, g+1)
-		}
-		t0 := time.Now()
-		code, err := api("POST", "/devices/"+id+"/assign", map[string]any{"farm_id": farm.ID, "cluster_name": fmt.Sprintf("E2E cụm %d", i+1), "greenhouse_names": names}, &clusters[i])
-		if err != nil || code >= 300 {
-			ok2 = false
-			step("assign %s: HTTP %d %v", id, code, err)
-			continue
-		}
-		acked := waitFor(2*time.Second, func() bool {
+		acked := waitFor(5*time.Second, func() bool {
 			var r struct {
 				Items []command `json:"items"`
 			}
@@ -498,14 +477,14 @@ func main() {
 		}
 		named := waitFor(3*time.Second, func() bool {
 			s, ok := hs.get(id)
-			return ok && s.FW.Config != nil && len(s.FW.Config.Greenhouses) > 0 && s.FW.Config.Greenhouses[0].Name == names[0]
+			return ok && s.FW.Config != nil && len(s.FW.Config.Greenhouses) > 0 && s.FW.Config.Greenhouses[0].Name == "Nhà 1"
 		})
 		ok2 = ok2 && acked && named
 		if !acked || !named {
 			step("%s: set_config acked=%v, names in hub snapshot=%v", id, acked, named)
 		}
 	}
-	report(2, ok2, "set_config acked for all 3 (slowest %.0f ms incl. polling); new greenhouse names in hub snapshots", float64(worst.Milliseconds()))
+	report(2, ok2, "set_config acked for all 3 after boot (slowest %.0f ms from sim start, incl. polling); greenhouse names in hub snapshots", float64(worst.Milliseconds()))
 
 	recipe := func(name string, pair, pre, dose, flush int) int64 {
 		var r struct {

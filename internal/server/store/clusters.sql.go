@@ -90,7 +90,7 @@ func (q *Queries) CountOpenAlarmsByFarm(ctx context.Context, farmID int64) ([]Co
 const createCluster = `-- name: CreateCluster :one
 INSERT INTO clusters (farm_id, device_id, name, config_version, config, schedule_version)
 VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, farm_id, device_id, name, config_version, config, schedule_version, created_at
+RETURNING id, farm_id, device_id, name, config_version, config, schedule_version, created_at, label_id
 `
 
 type CreateClusterParams struct {
@@ -121,6 +121,7 @@ func (q *Queries) CreateCluster(ctx context.Context, arg CreateClusterParams) (C
 		&i.Config,
 		&i.ScheduleVersion,
 		&i.CreatedAt,
+		&i.LabelID,
 	)
 	return i, err
 }
@@ -157,7 +158,7 @@ func (q *Queries) CreateGreenhouse(ctx context.Context, arg CreateGreenhousePara
 }
 
 const getCluster = `-- name: GetCluster :one
-SELECT id, farm_id, device_id, name, config_version, config, schedule_version, created_at FROM clusters WHERE id = $1
+SELECT id, farm_id, device_id, name, config_version, config, schedule_version, created_at, label_id FROM clusters WHERE id = $1
 `
 
 func (q *Queries) GetCluster(ctx context.Context, id int64) (Cluster, error) {
@@ -172,12 +173,13 @@ func (q *Queries) GetCluster(ctx context.Context, id int64) (Cluster, error) {
 		&i.Config,
 		&i.ScheduleVersion,
 		&i.CreatedAt,
+		&i.LabelID,
 	)
 	return i, err
 }
 
 const getClusterByDevice = `-- name: GetClusterByDevice :one
-SELECT id, farm_id, device_id, name, config_version, config, schedule_version, created_at FROM clusters WHERE device_id = $1
+SELECT id, farm_id, device_id, name, config_version, config, schedule_version, created_at, label_id FROM clusters WHERE device_id = $1
 `
 
 func (q *Queries) GetClusterByDevice(ctx context.Context, deviceID string) (Cluster, error) {
@@ -192,12 +194,13 @@ func (q *Queries) GetClusterByDevice(ctx context.Context, deviceID string) (Clus
 		&i.Config,
 		&i.ScheduleVersion,
 		&i.CreatedAt,
+		&i.LabelID,
 	)
 	return i, err
 }
 
 const getClusterForUpdate = `-- name: GetClusterForUpdate :one
-SELECT id, farm_id, device_id, name, config_version, config, schedule_version, created_at FROM clusters WHERE id = $1 FOR UPDATE
+SELECT id, farm_id, device_id, name, config_version, config, schedule_version, created_at, label_id FROM clusters WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetClusterForUpdate(ctx context.Context, id int64) (Cluster, error) {
@@ -212,12 +215,13 @@ func (q *Queries) GetClusterForUpdate(ctx context.Context, id int64) (Cluster, e
 		&i.Config,
 		&i.ScheduleVersion,
 		&i.CreatedAt,
+		&i.LabelID,
 	)
 	return i, err
 }
 
 const listClustersByFarm = `-- name: ListClustersByFarm :many
-SELECT id, farm_id, device_id, name, config_version, config, schedule_version, created_at FROM clusters WHERE farm_id = $1 ORDER BY id
+SELECT id, farm_id, device_id, name, config_version, config, schedule_version, created_at, label_id FROM clusters WHERE farm_id = $1 ORDER BY id
 `
 
 func (q *Queries) ListClustersByFarm(ctx context.Context, farmID int64) ([]Cluster, error) {
@@ -238,6 +242,7 @@ func (q *Queries) ListClustersByFarm(ctx context.Context, farmID int64) ([]Clust
 			&i.Config,
 			&i.ScheduleVersion,
 			&i.CreatedAt,
+			&i.LabelID,
 		); err != nil {
 			return nil, err
 		}
@@ -323,10 +328,36 @@ func (q *Queries) RecipeInCirculation(ctx context.Context, recipeID int64) (bool
 	return exists, err
 }
 
+const setClusterLabel = `-- name: SetClusterLabel :one
+UPDATE clusters SET label_id = $2 WHERE id = $1 RETURNING id, farm_id, device_id, name, config_version, config, schedule_version, created_at, label_id
+`
+
+type SetClusterLabelParams struct {
+	ID      int64  `json:"id"`
+	LabelID *int64 `json:"label_id"`
+}
+
+func (q *Queries) SetClusterLabel(ctx context.Context, arg SetClusterLabelParams) (Cluster, error) {
+	row := q.db.QueryRow(ctx, setClusterLabel, arg.ID, arg.LabelID)
+	var i Cluster
+	err := row.Scan(
+		&i.ID,
+		&i.FarmID,
+		&i.DeviceID,
+		&i.Name,
+		&i.ConfigVersion,
+		&i.Config,
+		&i.ScheduleVersion,
+		&i.CreatedAt,
+		&i.LabelID,
+	)
+	return i, err
+}
+
 const updateClusterConfig = `-- name: UpdateClusterConfig :one
 UPDATE clusters SET name = $2, config = $3, config_version = $4
 WHERE id = $1
-RETURNING id, farm_id, device_id, name, config_version, config, schedule_version, created_at
+RETURNING id, farm_id, device_id, name, config_version, config, schedule_version, created_at, label_id
 `
 
 type UpdateClusterConfigParams struct {
@@ -353,6 +384,7 @@ func (q *Queries) UpdateClusterConfig(ctx context.Context, arg UpdateClusterConf
 		&i.Config,
 		&i.ScheduleVersion,
 		&i.CreatedAt,
+		&i.LabelID,
 	)
 	return i, err
 }

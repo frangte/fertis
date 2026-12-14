@@ -78,7 +78,7 @@ func newEnv(t *testing.T, n int) *env {
 	tag := time.Now().UnixNano()
 	for i := range n {
 		id := fmt.Sprintf("t-sch-%d-%d", tag, i)
-		_, err := q.UpsertDeviceHello(ctx, store.UpsertDeviceHelloParams{ID: id, Greenhouses: 2})
+		_, err := q.RegisterDevice(ctx, store.RegisterDeviceParams{ID: id, Greenhouses: 2})
 		must(t, err)
 		cfg, _ := json.Marshal(protocol.DeviceConfig{Thresholds: protocol.DefaultThresholds()})
 		c, err := q.CreateCluster(ctx, store.CreateClusterParams{FarmID: e.farm.ID, DeviceID: id, Name: id, ConfigVersion: 1, Config: cfg, ScheduleVersion: 1})

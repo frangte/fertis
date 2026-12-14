@@ -3,7 +3,7 @@ SELECT s.* FROM schedules s
 JOIN clusters c ON c.id = s.cluster_id
 WHERE (sqlc.narg(cluster_id)::bigint IS NULL OR s.cluster_id = sqlc.narg(cluster_id))
   AND (sqlc.narg(farm_id)::bigint IS NULL OR c.farm_id = sqlc.narg(farm_id))
-  AND (sqlc.narg(tenant_id)::bigint IS NULL OR c.farm_id IN (SELECT id FROM farms WHERE tenant_id = sqlc.narg(tenant_id)))
+  AND (sqlc.narg(scope_farm_id)::bigint IS NULL OR c.farm_id = sqlc.narg(scope_farm_id))
 ORDER BY s.cluster_id, s.start_time, s.id;
 
 -- name: GetSchedule :one

@@ -47,15 +47,15 @@ func TestScopeAndRoles(t *testing.T) {
 	}() != 401 {
 		t.Fatal("no cookie must be 401")
 	}
-	tenant := int64(7)
+	farm := int64(2)
 	as := func(p principal) context.Context { return context.WithValue(context.Background(), ctxKey{}, p) }
 	super := as(principal{Role: roleSuper})
-	member := as(principal{Role: roleMember, TenantID: &tenant, FarmIds: []int64{1, 2}})
+	member := as(principal{Role: roleMember, FarmID: &farm})
 	if inFarm(super, 99) != nil || inFarm(member, 2) != nil {
 		t.Fatal("in-scope farm refused")
 	}
 	if err := inFarm(member, 3); err == nil || err.(*model.Error).Status != 404 {
-		t.Fatalf("other tenant's farm must be 404, got %v", err)
+		t.Fatalf("another farm must be 404, got %v", err)
 	}
 	if inFarm(as(principal{}), 1) == nil {
 		t.Fatal("no principal must see nothing")
@@ -124,5 +124,27 @@ func TestValidateRecipe(t *testing.T) {
 		if validateRecipe(&bad) == nil {
 			t.Errorf("accepted %+v", bad)
 		}
+	}
+}
+
+func TestValidateProduct(t *testing.T) {
+	s := func(v string) *string { return &v }
+	b := productBody{Code: s(" K1 "), Name: s("Kit"), Components: &[]component{{Name: " B8 ", Qty: 1}, {Name: "EC", Qty: 2}}}
+	raw, err := b.validate()
+	if err != nil || *b.Code != "K1" || string(raw) != `[{"name":"B8","qty":1},{"name":"EC","qty":2}]` {
+		t.Fatalf("valid product: %s %v", raw, err)
+	}
+	for _, bad := range []productBody{
+		{Code: s("  ")},
+		{Name: s("")},
+		{Components: &[]component{{Name: "x", Qty: 0}}},
+		{Components: &[]component{{Name: " ", Qty: 1}}},
+	} {
+		if _, err := bad.validate(); err == nil {
+			t.Errorf("accepted %+v", bad)
+		}
+	}
+	if raw, err := (&productBody{}).validate(); raw != nil || err != nil {
+		t.Fatal("unset components must stay unset (patch keeps the old value)")
 	}
 }

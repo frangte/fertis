@@ -12,18 +12,18 @@ import (
 const ackAlarm = `-- name: AckAlarm :one
 UPDATE alarms SET acked_at = now(), ack_note = $1
 WHERE alarms.id = $2
-  AND ($3::bigint IS NULL OR alarms.cluster_id IN (SELECT c.id FROM clusters c JOIN farms f ON f.id = c.farm_id WHERE f.tenant_id = $3))
+  AND ($3::bigint IS NULL OR alarms.cluster_id IN (SELECT c.id FROM clusters c WHERE c.farm_id = $3))
 RETURNING id, cluster_id, device_id, job_id, code, severity, source, latched, message, raised_at, cleared_at, acked_at, ack_note
 `
 
 type AckAlarmParams struct {
-	AckNote  string `json:"ack_note"`
-	ID       int64  `json:"id"`
-	TenantID *int64 `json:"tenant_id"`
+	AckNote     string `json:"ack_note"`
+	ID          int64  `json:"id"`
+	ScopeFarmID *int64 `json:"scope_farm_id"`
 }
 
 func (q *Queries) AckAlarm(ctx context.Context, arg AckAlarmParams) (Alarm, error) {
-	row := q.db.QueryRow(ctx, ackAlarm, arg.AckNote, arg.ID, arg.TenantID)
+	row := q.db.QueryRow(ctx, ackAlarm, arg.AckNote, arg.ID, arg.ScopeFarmID)
 	var i Alarm
 	err := row.Scan(
 		&i.ID,
@@ -216,16 +216,16 @@ WHERE ($1::text IS NULL
        OR ($1::text = 'closed' AND cleared_at IS NOT NULL AND acked_at IS NOT NULL))
   AND ($2::text IS NULL OR severity = $2::text)
   AND ($3::bigint IS NULL OR cluster_id = $3::bigint)
-  AND ($4::bigint IS NULL OR cluster_id IN (SELECT c.id FROM clusters c JOIN farms f ON f.id = c.farm_id WHERE f.tenant_id = $4))
+  AND ($4::bigint IS NULL OR cluster_id IN (SELECT c.id FROM clusters c WHERE c.farm_id = $4))
 ORDER BY raised_at DESC
 LIMIT 500
 `
 
 type ListAlarmsParams struct {
-	State     *string `json:"state"`
-	Severity  *string `json:"severity"`
-	ClusterID *int64  `json:"cluster_id"`
-	TenantID  *int64  `json:"tenant_id"`
+	State       *string `json:"state"`
+	Severity    *string `json:"severity"`
+	ClusterID   *int64  `json:"cluster_id"`
+	ScopeFarmID *int64  `json:"scope_farm_id"`
 }
 
 func (q *Queries) ListAlarms(ctx context.Context, arg ListAlarmsParams) ([]Alarm, error) {
@@ -233,7 +233,7 @@ func (q *Queries) ListAlarms(ctx context.Context, arg ListAlarmsParams) ([]Alarm
 		arg.State,
 		arg.Severity,
 		arg.ClusterID,
-		arg.TenantID,
+		arg.ScopeFarmID,
 	)
 	if err != nil {
 		return nil, err

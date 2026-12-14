@@ -6,7 +6,7 @@ ID ?= sim-001
 -include .env
 export
 
-.PHONY: env up infra down migrate server superadmin web build-sim sim sims test e2e seed sqlc logs
+.PHONY: env up infra down migrate server superadmin web build-sim sim sims board test e2e seed sqlc logs
 
 env:
 	@test -f .env || cp .env.example .env
@@ -40,6 +40,10 @@ sim: build-sim
 
 sims: build-sim
 	scripts/run-sims.sh $(N)
+
+BOARD ?= board-001
+board: ## hand-driven board demo (register $(BOARD) first); page at http://127.0.0.1:7008
+	go run ./cmd/boarddemo -id $(BOARD)
 
 test:
 	go test ./...

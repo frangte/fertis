@@ -9,14 +9,18 @@ Requires Docker with Compose, Go ≥ 1.22 and `make`. Node is not needed for the
 ```bash
 make up            # emqx + timescaledb + server + web (copies .env.example → .env; first build takes a few minutes)
 make superadmin    # superadmin ADMIN_USER/ADMIN_PASS from .env into the users table (also resets its password)
-make seed          # sample farm "Trang trại mẫu" + 3 recipes
-make sims N=3      # simulators sim-001..003; 3D hub UI at http://127.0.0.1:7007
-open http://localhost:5173          # login admin / admin123 → "Chờ gán" → assign the 3 devices to the farm; "Quản trị" → nhà vườn + tài khoản
+make seed          # sample farm "Trang trại mẫu" + 3 recipes + product "Ferti Doser B8+E8 v3"
+open http://localhost:5173          # login admin / admin123 → "Thiết bị" → register sim-001..003 into "Trang trại mẫu"
+make sims N=3      # simulators sim-001..003 (unregistered ids are refused at hello); 3D hub UI at http://127.0.0.1:7007
 scripts/e2e.sh     # optional: acceptance test of every criterion (~6 min, uses its own sims on :7077)
 ```
 
 Then, in the management UI, open a cluster → **Chạy ngay** with recipe "Thử nhanh (demo)" and watch the 3D rig run the job.
 In the 3D UI, click any label to override a value or inject a fault, or run a prebuilt scenario.
+
+### Board-only demo (simpler)
+
+To show just the controller board without the full irrigation rig: register `board-001` on "Thiết bị", run `make board`, and open http://127.0.0.1:7008 next to that cluster's page in the management UI. Every relay, DI, and sensor slider on the board page is sent as real telemetry (board → EMQX → server → WS), so the cluster page updates live. The board runs no jobs, so it refuses **Chạy ngay**.
 
 `docker compose` (the plugin) works too: `make up COMPOSE="docker compose"`.
 
@@ -42,6 +46,7 @@ Backend development loop: `make infra && make server`, plus `make web` in anothe
 |---|---|
 | `pkg/protocol` | MQTT contract (topics, payloads), the single source of truth |
 | `cmd/server`, `internal/server/*` | backend: `emqxhook`, `provision`, `ingest`, `live`, `ws`, `command`, `scheduler`, `alert`, `api`, `store` (sqlc) |
+| `cmd/boarddemo` | board-only demo: hand-set B8/E8 I/O and sensors sent as telemetry, page on 127.0.0.1:7008 |
 | `cmd/simdevice`, `internal/sim/*` | simulator: `plant` (physics), `hal` + `halsim` (B8/E8v3/RS485), `fw` (firmware), `scenario`, `device` (runtime), `hub` (7007 hub/peer), `web` (3D UI, embedded) |
 | `web/` | management UI (React 18 + Vite) |
 | `migrations/` | goose migrations (applied by the server at startup) |
