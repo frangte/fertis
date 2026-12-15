@@ -31,6 +31,8 @@ Source of truth in code: `pkg/protocol`. Change both together; never rename a to
 | `cmd` | srv→dev | 1 | no |
 | `cmd/ack` | dev→srv | 1 | no |
 
+Devices must check the SUBACK of `cmd`: a refused subscription (`0x80`, e.g. while the backend and its ACL hook restart) has to be retried, or the device stays online but never receives commands.
+
 Backend subscribes with shared subscriptions `$share/backend/ferti/+/{status,telemetry,event,cmd/ack}`.
 Shared subscriptions do not receive retained messages, so at startup the backend also subscribes once to plain `ferti/+/status` to read the retained snapshot.
 
