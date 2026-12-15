@@ -12,7 +12,7 @@ import { Dialog } from '../components/Dialog'
 import { FarmSelect, useFarm } from '../components/FarmSelect'
 import { useMe } from '../components/useMe'
 import { Icon } from '../components/Icon'
-import { StatusLine, StatusPill } from '../components/ClusterStatus'
+import { accent, StatusLine, StatusPill, tone } from '../components/ClusterStatus'
 import { num } from '../format'
 
 export function Overview() {
@@ -116,18 +116,19 @@ function ClusterCard({ item }: { item: OverviewCluster }) {
   const live = useLive((s) => s.live[cluster.id]) ?? item.live
   const points = useClusterSeries(cluster.id)
   const tel = live.telemetry
+  const spark = tone(live) === 'run' ? '#059669' : '#94a3b8'
 
   return (
-    <Link to={`/clusters/${cluster.id}`} className="card block space-y-3 transition hover:border-emerald-400 active:bg-slate-50">
+    <Link to={`/clusters/${cluster.id}`} className={`card block space-y-3 border-l-4 transition hover:shadow-md active:bg-slate-50 ${accent[tone(live)]}`}>
       <div className="flex items-start justify-between gap-3">
         <h3 className="text-lg font-semibold leading-snug">{cluster.name}</h3>
         <StatusPill live={live} />
       </div>
       <StatusLine live={live} cluster={cluster} />
-      <div className={`grid grid-cols-3 gap-2 ${live.online ? '' : 'opacity-50'}`}>
-        <Metric label="EC" unit="mS/cm" value={num(tel?.ec)} points={points} field="ec" color="#059669" />
-        <Metric label="pH" value={num(tel?.ph)} points={points} field="ph" color="#d97706" />
-        <Metric label={t('cluster.pressureShort')} unit="bar" value={num(tel?.pressure_bar)} points={points} field="pressure_bar" color="#2563eb" />
+      <div className={`grid grid-cols-3 divide-x divide-slate-100 ${live.online ? '' : 'opacity-50'}`}>
+        <Metric label="EC" unit="mS/cm" value={num(tel?.ec)} points={points} field="ec" color={spark} />
+        <Metric label="pH" value={num(tel?.ph)} points={points} field="ph" color={spark} />
+        <Metric label={t('cluster.pressureShort')} unit="bar" value={num(tel?.pressure_bar)} points={points} field="pressure_bar" color={spark} />
       </div>
       {item.open_alarms > 0 && (
         <p className="flex items-center gap-1.5 text-sm font-semibold text-red-700"><Icon name="bell" className="h-4 w-4" />{t('cluster.alarmCount', { n: item.open_alarms })}</p>
@@ -138,9 +139,9 @@ function ClusterCard({ item }: { item: OverviewCluster }) {
 
 function Metric(props: { label: string; unit?: string; value: string; points: ReturnType<typeof useClusterSeries>; field: 'pressure_bar' | 'ec' | 'ph'; color: string }) {
   return (
-    <div className="rounded-xl bg-slate-50 px-2.5 py-2">
-      <div className="text-xs text-slate-500">{props.label}{props.unit && <span className="text-slate-400"> {props.unit}</span>}</div>
-      <div className="text-xl font-semibold tabular-nums">{props.value}</div>
+    <div className="px-3 first:pl-0 last:pr-0">
+      <div className="text-xs font-medium text-slate-500">{props.label}</div>
+      <div className="text-2xl font-semibold tabular-nums">{props.value}<span className="ml-1 text-xs font-normal text-slate-400">{props.unit}</span></div>
       <Sparkline points={props.points} field={props.field} color={props.color} />
     </div>
   )

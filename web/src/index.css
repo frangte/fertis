@@ -5,7 +5,7 @@
 }
 
 /* Phone first: 44 px touch targets and 16 px inputs (smaller makes iOS zoom in on focus). */
-@utility card { @apply rounded-2xl border border-slate-200 bg-white p-4; }
+@utility card { @apply rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-900/5; }
 @utility btn { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-base font-semibold transition select-none active:scale-[.98] disabled:pointer-events-none disabled:opacity-50 sm:min-h-9 sm:px-3 sm:text-sm; }
 @utility btn-primary { @apply btn bg-emerald-700 text-white hover:bg-emerald-800; }
 @utility btn-ghost { @apply btn border border-slate-300 bg-white text-slate-700 hover:bg-slate-50; }

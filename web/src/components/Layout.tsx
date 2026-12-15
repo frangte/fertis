@@ -35,24 +35,25 @@ export function Layout() {
 
   return (
     <div className="min-h-screen pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0">
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
+      {/* Same green as <meta name="theme-color">, so the phone's status bar and the header are one band. */}
+      <header className="sticky top-0 z-20 bg-emerald-800 pt-[env(safe-area-inset-top)] text-white">
         <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4">
-          <span className="text-lg font-bold text-emerald-800">{t('app.name')}</span>
-          {me?.farm && <span className="truncate font-medium text-slate-600">{me.farm.name}</span>}
+          <span className="flex items-center gap-1.5 text-lg font-bold"><Icon name="leaf" className="h-5 w-5 text-emerald-300" />{t('app.name')}</span>
+          {me?.farm && <span className="truncate text-emerald-100">{me.farm.name}</span>}
           <nav className="hidden gap-1 md:flex">
             {nav.map((n) => (
               <NavLink key={n.to} to={n.to} end={n.to === '/'}
-                className={({ isActive }) => `rounded-lg px-3 py-1.5 text-sm ${isActive ? 'bg-emerald-50 font-semibold text-emerald-800' : 'text-slate-600 hover:bg-slate-100'}`}>
+                className={({ isActive }) => `rounded-lg px-3 py-1.5 text-sm ${isActive ? 'bg-emerald-950/30 font-semibold text-white' : 'text-emerald-100 hover:bg-emerald-700'}`}>
                 {t(`nav.${n.key}`)}{n.key === 'alarms' && openCount > 0 && <Count n={openCount} />}
               </NavLink>
             ))}
           </nav>
           {/* Green dot alone when live; words only when something is wrong. */}
-          <span role="status" className="ml-auto flex items-center gap-1.5 text-sm text-slate-500">
-            <span className={`h-2.5 w-2.5 rounded-full ${ws === 'open' ? 'bg-emerald-500' : ws === 'connecting' ? 'bg-amber-400' : 'bg-red-500'}`} aria-hidden />
+          <span role="status" className="ml-auto flex items-center gap-1.5 text-sm text-emerald-100">
+            <span className={`h-2.5 w-2.5 rounded-full ring-2 ring-emerald-800 ${ws === 'open' ? 'bg-emerald-300' : ws === 'connecting' ? 'bg-amber-300' : 'bg-red-400'}`} aria-hidden />
             <span className={ws === 'open' ? 'sr-only' : ''}>{t(`ws.${ws}`)}</span>
           </span>
-          <button className="-mr-2 rounded-lg p-2 text-slate-500 hover:bg-slate-100" onClick={logout} aria-label={t('nav.logout')} title={t('nav.logout')}>
+          <button className="-mr-2 rounded-lg p-2 text-emerald-100 hover:bg-emerald-700" onClick={logout} aria-label={t('nav.logout')} title={t('nav.logout')}>
             <Icon name="logout" className="h-5 w-5" />
           </button>
         </div>
@@ -62,10 +63,10 @@ export function Layout() {
       <nav className="fixed inset-x-0 bottom-0 z-20 grid auto-cols-fr grid-flow-col border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden">
         {nav.map((n) => (
           <NavLink key={n.to} to={n.to} end={n.to === '/'}
-            className={({ isActive }) => `flex min-h-16 flex-col items-center justify-center gap-1 text-xs ${isActive ? 'font-semibold text-emerald-700' : 'text-slate-500'}`}>
-            <span className="relative">
+            className={({ isActive }) => `group flex min-h-16 flex-col items-center justify-center gap-1 text-xs ${isActive ? 'active font-semibold text-emerald-800' : 'text-slate-500'}`}>
+            <span className="relative rounded-full px-4 py-1 group-[.active]:bg-emerald-100">
               <Icon name={n.icon} />
-              {n.key === 'alarms' && openCount > 0 && <span className="absolute -right-3 -top-1.5"><Count n={openCount} /></span>}
+              {n.key === 'alarms' && openCount > 0 && <span className="absolute -right-1 -top-1.5"><Count n={openCount} /></span>}
             </span>
             {t(`nav.${n.key}`)}
           </NavLink>
