@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from 'react'
-import { Link, useParams } from 'react-router'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Link, useLocation, useParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { api } from '../api/client'
@@ -69,7 +69,7 @@ export function ClusterDetail() {
 
       <Collapsible title={t('cluster.rig')}><RigDiagram tel={tel} cluster={cluster} /></Collapsible>
       <Collapsible title={t('cluster.io')}><IOPanel tel={tel} cluster={cluster} /></Collapsible>
-      {canWrite && <Collapsible title={t('config.title')}><ConfigEditor cluster={cluster} /></Collapsible>}
+      {canWrite && <Collapsible id="config" title={t('config.title')}><ConfigEditor cluster={cluster} /></Collapsible>}
       <Collapsible title={t('cluster.tech')}>
         <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm sm:grid-cols-4">
           <dt className="text-slate-500">{t('cluster.device')}</dt><dd className="font-mono">{cluster.device_id}</dd>
@@ -87,10 +87,15 @@ export function ClusterDetail() {
   )
 }
 
-function Collapsible({ title, children }: { title: string; children: ReactNode }) {
-  const [open, setOpen] = useState(false)
+/** Starts open and scrolled into view when the URL hash is its id (links like /clusters/3#config). */
+function Collapsible({ title, id, children }: { title: string; id?: string; children: ReactNode }) {
+  const { hash } = useLocation()
+  const linked = !!id && hash === `#${id}`
+  const [open, setOpen] = useState(linked)
+  const ref = useRef<HTMLDetailsElement>(null)
+  useEffect(() => { if (linked) ref.current?.scrollIntoView({ block: 'start' }) }, [linked])
   return (
-    <details className="card group" open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
+    <details ref={ref} id={id} className="card group" open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
       <summary className="-m-4 flex min-h-11 cursor-pointer list-none items-center justify-between p-4 font-semibold">
         {title}<Icon name="back" className="h-5 w-5 -rotate-90 text-slate-400 transition group-open:rotate-90" />
       </summary>
