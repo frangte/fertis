@@ -37,6 +37,13 @@ export const codeLabel = (t: TFunction, code: string | null | undefined) => {
   return t(`alarm.${code}`, { defaultValue: t(`reason.${code}`, { defaultValue: code }) })
 }
 
+/** An alarm's message for people. The server's device_offline rule (internal/server/alert) writes
+ *  "offline since <RFC 3339>"; that becomes "Mất kết nối từ 15/12 11:36". Other messages pass through. */
+export const alarmMessage = (t: TFunction, code: string, message: string) => {
+  const since = code === 'device_offline' ? /^offline since (\S+)$/.exec(message)?.[1] : undefined
+  return since && !Number.isNaN(Date.parse(since)) ? t('alarms.offlineSince', { at: dayHm(since) }) : message
+}
+
 /** Vietnamese text for a failed REST call (ApiError code), falling back to the server message. */
 export const errorText = (t: TFunction, e: Error) => {
   const code = (e as { code?: string }).code

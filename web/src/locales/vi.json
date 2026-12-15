@@ -388,7 +388,8 @@
     "toastTitle": "Cảnh báo {{severity}}",
     "sound": "Âm báo",
     "more": "+{{n}} cảnh báo khác",
-    "viewAll": "Xem {{n}} cảnh báo"
+    "viewAll": "Xem {{n}} cảnh báo",
+    "offlineSince": "Mất kết nối từ {{at}}"
   },
   "apiError": {
     "bad_request": "Dữ liệu không hợp lệ",

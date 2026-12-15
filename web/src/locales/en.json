@@ -117,7 +117,8 @@
     "tech": "Technical details"
   },
   "alarms": {
-    "viewAll": "View {{n}} alarms"
+    "viewAll": "View {{n}} alarms",
+    "offlineSince": "Offline since {{at}}"
   },
   "jobs": {
     "filters": "Filters",
