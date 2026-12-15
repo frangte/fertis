@@ -1,4 +1,4 @@
--- make seed: one sample farm, three sample recipes and one sample product (idempotent).
+-- make seed: one sample farm, four sample recipes and one sample product (idempotent).
 -- Devices are not seeded: register sim-001.. on the Thiết bị page before `make sims`.
 INSERT INTO farms (name, address)
 SELECT 'Trang trại mẫu', 'Đức Trọng, Lâm Đồng'
@@ -10,7 +10,9 @@ FROM farms f
 CROSS JOIN (VALUES
     ('Rau lá – sinh trưởng',  1, 60, 300, 120, 1.2, 2.2, 5.5, 6.8, false),
     ('Cà chua – ra hoa',      2, 60, 420, 120, 1.8, 3.0, 5.5, 6.5, true),
-    ('Thử nhanh (demo)',      3,  5,  40,  15, 0.4, 3.5, 4.5, 7.5, false)
+    ('Thử nhanh (demo)',      3,  5,  40,  15, 0.4, 3.5, 4.5, 7.5, false),
+    -- pair 5 lands near EC 2.4 / pH 6.0 in the sim, inside the range ~10 s into dosing (t_ec_s is 15 s)
+    ('Dưa lưới – nuôi trái',  5, 60, 240,  60, 1.8, 2.8, 5.5, 6.5, true)
 ) AS r(name, pair, pre_s, dose_s, flush_s, ec_min, ec_max, ph_min, ph_max, stop_on_ec)
 WHERE f.name = 'Trang trại mẫu'
   AND NOT EXISTS (SELECT 1 FROM recipes x WHERE x.farm_id = f.id AND x.name = r.name);

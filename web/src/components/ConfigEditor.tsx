@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { api } from '../api/client'
 import type { Cluster } from '../api/types'
 import { CmdOutcome } from './CmdOutcome'
+import { NumberInput } from './NumberInput'
 
 // Mirrors protocol.DefaultThresholds (used when the stored config lacks a key).
 const DEFAULTS: Record<string, number> = {
@@ -127,7 +128,7 @@ export function ConfigEditor({ cluster }: { cluster: Cluster }) {
           {Object.keys(DEFAULTS).map((k) => (
             <div key={k}>
               <label className="label text-xs" htmlFor={`th-${k}`}>{t(`config.th.${k}`)}</label>
-              <input id={`th-${k}`} className="input" type="number" step="any" min={0} required value={th[k]}
+              <NumberInput id={`th-${k}`} className="input" step="any" min={0} required value={th[k]}
                 onChange={(e) => setTh({ ...th, [k]: e.target.value })} />
             </div>
           ))}
@@ -150,7 +151,7 @@ function WindowFields({ id, value: w, onChange }: { id: string; value: Win; onCh
     <>
       <div>
         <label className="label" htmlFor={`${id}-rest`}>{t('config.circ.rest')}</label>
-        <input id={`${id}-rest`} className="input" type="number" min={0} step="any" required value={w.rest} onChange={(e) => set({ rest: e.target.value })} />
+        <NumberInput id={`${id}-rest`} className="input" min={0} step="any" required value={w.rest} onChange={(e) => set({ rest: e.target.value })} />
       </div>
       <div className="space-y-1">
         <label className="flex items-center gap-2 text-sm">
