@@ -54,7 +54,9 @@
   },
   "farm": {
     "emptyMember": "Your account does not belong to a farm yet. Contact the Ferti admin.",
-    "adminAccount": "Farm admin account"
+    "adminAccount": "Farm admin account",
+    "title": "Farms",
+    "empty": "No farms yet. Create one under Admin."
   },
   "label": {
     "title": "Label",
