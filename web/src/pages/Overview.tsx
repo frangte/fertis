@@ -13,7 +13,7 @@ import { FarmSelect, useFarm } from '../components/FarmSelect'
 import { useMe } from '../components/useMe'
 import { Icon } from '../components/Icon'
 import { accent, StatusLine, StatusPill, tone } from '../components/ClusterStatus'
-import { num } from '../format'
+import { errorText, num } from '../format'
 
 export function Overview() {
   const { t } = useTranslation()
@@ -38,7 +38,7 @@ function ClusterGrid({ farmId, canWrite }: { farmId: number; canWrite: boolean }
   const ov = useQuery({ queryKey: ['overview', farmId], queryFn: () => api.overview(farmId) })
   const [labelsOpen, setLabelsOpen] = useState(false)
   if (ov.isPending) return <p className="text-slate-500">{t('common.loading')}</p>
-  if (ov.isError) return <p className="text-red-600">{t('common.error', { msg: ov.error.message })}</p>
+  if (ov.isError) return <p className="text-red-600">{errorText(t, ov.error)}</p>
   const { labels, clusters } = ov.data
   const groups = [
     ...labels.map((l) => ({ key: String(l.id), name: l.name, items: clusters.filter((c) => c.cluster.label_id === l.id) })),
@@ -92,7 +92,7 @@ function LabelsDialog({ open, farmId, labels, onClose }: { open: boolean; farmId
           <input className="input" aria-label={t('label.name')} placeholder={t('label.name')} required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
           <button className="btn-primary" disabled={add.isPending}>+ {t('label.add')}</button>
         </form>
-        {err && <p role="alert" className="text-sm text-red-600">{t('common.error', { msg: err.message })}</p>}
+        {err && <p role="alert" className="text-sm text-red-600">{errorText(t, err)}</p>}
         <div className="flex justify-end pt-2"><button className="btn-ghost" onClick={onClose}>{t('common.close')}</button></div>
       </div>
     </Dialog>

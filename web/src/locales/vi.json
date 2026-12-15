@@ -50,13 +50,13 @@
     "name": "Tên trang trại",
     "address": "Địa chỉ",
     "empty": "Chưa có trang trại nào. Tạo trang trại ở mục Quản trị.",
-    "emptyMember": "Tài khoản của bạn chưa thuộc trang trại nào. Liên hệ quản trị Ferti.",
+    "emptyMember": "Tài khoản của bạn chưa thuộc trang trại nào. Liên hệ nhà cung cấp.",
     "adminAccount": "Tài khoản admin của trang trại",
     "title": "Trang trại"
   },
   "overview": {
     "clusters": "Các cụm",
-    "noClusters": "Trang trại chưa có cụm nào. Superadmin nhập thiết bị ở Quản trị → Thiết bị."
+    "noClusters": "Trang trại chưa có cụm nhà màng nào. Liên hệ nhà cung cấp để cài đặt nhà màng."
   },
   "cluster": {
     "online": "Trực tuyến",
@@ -131,7 +131,7 @@
   },
   "reason": {
     "busy": "Cụm đang chạy một job khác",
-    "not_assigned": "Thiết bị chưa được gán",
+    "not_assigned": "Thiết bị chưa được cài đặt cho trang trại. Liên hệ nhà cung cấp",
     "manual_mode": "Tủ đang ở chế độ Tay",
     "fault_latched": "Cụm đang khóa lỗi, cần reset",
     "stale_version": "Phiên bản cũ hơn bản thiết bị đang giữ",
@@ -141,7 +141,7 @@
     "pair_disabled": "Cặp thuốc đang tắt",
     "pressure_not_idle": "Áp chưa về nghỉ (≥ 0,3 bar)",
     "sensor_fault": "Cảm biến hỏng",
-    "e8_offline": "Mất kết nối RS485 tới E8",
+    "e8_offline": "Mất kết nối tới bo mở rộng E8, kiểm tra dây RS485",
     "no_job": "Không có job đang chạy",
     "no_fault": "Không có lỗi để reset",
     "safety_input_active": "Ngõ vào an toàn vẫn tác động (dừng khẩn, rơ-le nhiệt, công tắc áp)",
@@ -168,9 +168,9 @@
     "ph_out_of_range": "pH ngoài ngưỡng",
     "ec_no_rise": "EC không tăng (nghi bồn cạn hoặc tắc lọc)",
     "tank_low": "Bồn sắp cạn",
-    "rs485_e8_lost": "Mất RS485 tới E8",
+    "rs485_e8_lost": "Mất kết nối tới bo mở rộng E8, kiểm tra dây RS485",
     "job_interrupted": "Job bị gián đoạn (mất điện)",
-    "watchdog_reset": "Watchdog khởi động lại",
+    "watchdog_reset": "Bộ điều khiển tự khởi động lại",
     "device_offline": "Cụm mất kết nối quá 5 phút",
     "job_missed": "Job bị lỡ",
     "cmd_no_ack": "Lệnh không có phản hồi sau 30 giây"
@@ -317,7 +317,7 @@
     "enabled": "Đang bật",
     "deleteConfirm": "Xóa lịch này?",
     "empty": "Chưa có lịch nào.",
-    "noClusters": "Trang trại chưa có cụm.",
+    "noClusters": "Trang trại chưa có cụm nhà màng nào. Liên hệ nhà cung cấp để cài đặt nhà màng.",
     "disabled": "tắt",
     "preview": "Sắp chạy trong 48 giờ tới",
     "previewEmpty": "Không có lần tưới nào trong 48 giờ tới.",
@@ -403,7 +403,7 @@
     "bad_request": "Dữ liệu không hợp lệ",
     "unauthorized": "Cần đăng nhập lại",
     "not_found": "Không tìm thấy",
-    "conflict": "Xung đột dữ liệu",
+    "conflict": "Đã tồn tại hoặc đang được sử dụng",
     "device_offline": "Thiết bị đang ngoại tuyến",
     "timeout": "Quá thời gian chờ",
     "internal": "Lỗi máy chủ",

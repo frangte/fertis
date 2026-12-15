@@ -7,6 +7,7 @@ import type { Farm, Role, User } from '../api/types'
 import { Dialog } from '../components/Dialog'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { useMe } from '../components/useMe'
+import { errorText } from '../format'
 import { useLive } from '../live/store'
 import { Devices } from './Devices'
 
@@ -75,7 +76,7 @@ function Users({ isSuper, myId, farms, farmName }: {
         <h2 className="text-lg font-semibold">{t('admin.users')}</h2>
         <button className="btn-primary ml-auto" onClick={() => setAdding(true)}>+ {t('admin.addUser')}</button>
       </div>
-      {del.isError && <p role="alert" className="text-sm text-red-600">{t('common.error', { msg: del.error.message })}</p>}
+      {del.isError && <p role="alert" className="text-sm text-red-600">{errorText(t, del.error)}</p>}
       <ul className="card divide-y divide-slate-100 p-0">
         {users.data?.items.map((u) => (
           <li key={u.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 p-4">
@@ -143,7 +144,7 @@ function UserDialog({ open, isSuper, farms, onClose }: { open: boolean; isSuper:
             </select>
           </div>
         )}
-        {m.isError && <p role="alert" className="text-sm text-red-600">{t('common.error', { msg: m.error.message })}</p>}
+        {m.isError && <p role="alert" className="text-sm text-red-600">{errorText(t, m.error)}</p>}
         <div className="flex justify-end gap-2 pt-2">
           <button type="button" className="btn-ghost" onClick={onClose}>{t('common.cancel')}</button>
           <button className="btn-primary" disabled={m.isPending}>{t('common.save')}</button>
@@ -168,7 +169,7 @@ function PasswordDialog({ user, onClose }: { user: User | null; onClose: () => v
           <label className="label" htmlFor="np">{t('admin.newPassword')}</label>
           <input id="np" className="input" type="password" required minLength={8} maxLength={72} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
         </div>
-        {m.isError && <p role="alert" className="text-sm text-red-600">{t('common.error', { msg: m.error.message })}</p>}
+        {m.isError && <p role="alert" className="text-sm text-red-600">{errorText(t, m.error)}</p>}
         <div className="flex justify-end gap-2 pt-2">
           <button type="button" className="btn-ghost" onClick={onClose}>{t('common.cancel')}</button>
           <button className="btn-primary" disabled={m.isPending}>{t('common.save')}</button>
@@ -234,7 +235,7 @@ function FarmDialog({ mode, farm, onClose, onSaved }: { mode: 'create' | 'edit' 
             </div>
           </fieldset>
         )}
-        {m.isError && <p role="alert" className="text-sm text-red-600">{t('common.error', { msg: m.error.message })}</p>}
+        {m.isError && <p role="alert" className="text-sm text-red-600">{errorText(t, m.error)}</p>}
         <div className="flex justify-end gap-2 pt-2">
           <button type="button" className="btn-ghost" onClick={onClose}>{t('common.cancel')}</button>
           <button className="btn-primary" disabled={m.isPending}>{t('common.save')}</button>

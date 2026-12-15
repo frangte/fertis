@@ -16,7 +16,7 @@ import { useMe } from '../components/useMe'
 import { CommandLog } from '../components/CommandLog'
 import { Icon } from '../components/Icon'
 import { StatusLine, StatusPill } from '../components/ClusterStatus'
-import { ms, num } from '../format'
+import { errorText, ms, num } from '../format'
 
 export function ClusterDetail() {
   const { t } = useTranslation()
@@ -30,7 +30,7 @@ export function ClusterDetail() {
   const points = useClusterSeries(id)
 
   if (q.isPending) return <p className="text-slate-500">{t('common.loading')}</p>
-  if (q.isError) return <p className="text-red-600">{t('common.error', { msg: q.error.message })}</p>
+  if (q.isError) return <p className="text-red-600">{errorText(t, q.error)}</p>
   const { cluster } = q.data
   const tel = live?.telemetry ?? null
 
@@ -174,7 +174,7 @@ function ClusterLabel({ cluster, canWrite }: { cluster: Cluster; canWrite: boole
         <option value="">{t('label.none')}</option>
         {labels.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
       </select>
-      {m.isError && <span role="alert" className="text-red-600">{m.error.message}</span>}
+      {m.isError && <span role="alert" className="text-red-600">{errorText(t, m.error)}</span>}
     </label>
   )
 }
