@@ -54,6 +54,8 @@ const router = createBrowserRouter([
 ])
 
 if (import.meta.env.VITE_MOCK === '1') await import('./mock')
+// Not in dev: a cached shell would hide Vite's hot reload.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) void navigator.serviceWorker.register('/sw.js')
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
