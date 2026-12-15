@@ -297,6 +297,7 @@
     "venturi": "Venturi",
     "pressure": "Áp",
     "source": "Nguồn nước",
+    "legendWater": "Nước đang chảy",
     "legendOn": "Đang bật",
     "legendOff": "Tắt",
     "legendFault": "Lỗi",
