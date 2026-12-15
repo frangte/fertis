@@ -243,6 +243,19 @@ func writeJSON(w http.ResponseWriter, v any) {
 	json.NewEncoder(w).Encode(v)
 }
 
+// subscribeCmd retries until the broker grants the subscription: paho reports a refused
+// one (SUBACK 0x80, e.g. the ACL hook is down while the backend restarts) only in Result().
+func subscribeCmd(c mqtt.Client, topic string, h mqtt.MessageHandler, log *slog.Logger) {
+	for c.IsConnectionOpen() {
+		t := c.Subscribe(topic, 1, h)
+		if t.WaitTimeout(5*time.Second) && t.Error() == nil && t.(*mqtt.SubscribeToken).Result()[topic] != 0x80 {
+			return
+		}
+		log.Warn("cmd subscribe refused, retrying", "topic", topic, "err", t.Error())
+		time.Sleep(3 * time.Second)
+	}
+}
+
 func hello(ctx context.Context, api string, req protocol.HelloRequest) (protocol.HelloResponse, error) {
 	var out protocol.HelloResponse
 	body, _ := json.Marshal(req)
@@ -322,7 +335,7 @@ func main() {
 		SetBinaryWill(protocol.Topic(*id, protocol.TopicStatus), protocol.OfflinePayload, 1, true).
 		SetOnConnectHandler(func(c mqtt.Client) {
 			log.Info("mqtt connected", "broker", url)
-			c.Subscribe(protocol.Topic(*id, protocol.TopicCmd), 1, func(_ mqtt.Client, m mqtt.Message) { d.onCmd(m.Payload()) })
+			subscribeCmd(c, protocol.Topic(*id, protocol.TopicCmd), func(_ mqtt.Client, m mqtt.Message) { d.onCmd(m.Payload()) }, log)
 			d.publishStatus()
 			d.poke()
 		}).

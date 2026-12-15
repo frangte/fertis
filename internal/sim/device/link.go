@@ -170,7 +170,9 @@ func (l *mqttLink) session(ctx context.Context, cr *Creds, broker string) error 
 	}
 	cmdTopic := protocol.Topic(l.id, protocol.TopicCmd)
 	st := c.Subscribe(cmdTopic, 1, func(_ mqtt.Client, m mqtt.Message) { l.onMsg(m.Topic(), m.Payload()) })
-	if !st.WaitTimeout(5*time.Second) || st.Error() != nil {
+	// paho reports a refused subscription (SUBACK 0x80, e.g. the broker's ACL hook is down
+	// while the backend restarts) only in Result(); without this check the device stays deaf.
+	if !st.WaitTimeout(5*time.Second) || st.Error() != nil || st.(*mqtt.SubscribeToken).Result()[cmdTopic] == 0x80 {
 		l.Kill()
 		c.Disconnect(0)
 		return errors.New("mqtt: subscribe failed")
