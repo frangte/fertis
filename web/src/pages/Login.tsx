@@ -29,14 +29,14 @@ export function Login() {
 
   return (
     <div className="flex min-h-screen items-center justify-center p-4">
-      <form onSubmit={submit} className="card w-full max-w-sm space-y-4">
-        <div>
-          <h1 className="text-2xl font-bold text-emerald-800">{t('app.name')}</h1>
-          <p className="text-sm text-slate-500">{t('app.subtitle')}</p>
+      <form onSubmit={submit} className="card w-full max-w-sm space-y-4 p-6">
+        <div className="pb-2 text-center">
+          <h1 className="text-3xl font-bold text-emerald-800">{t('app.name')}</h1>
+          <p className="text-slate-500">{t('app.subtitle')}</p>
         </div>
         <div>
           <label className="label" htmlFor="u">{t('login.username')}</label>
-          <input id="u" className="input" autoComplete="username" required value={username} onChange={(e) => setUsername(e.target.value)} />
+          <input id="u" className="input" autoComplete="username" autoCapitalize="none" required value={username} onChange={(e) => setUsername(e.target.value)} />
         </div>
         <div>
           <label className="label" htmlFor="p">{t('login.password')}</label>

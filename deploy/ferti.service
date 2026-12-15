@@ -1,0 +1,21 @@
+# Installed by scripts/deploy.sh to /etc/systemd/system/ferti.service.
+[Unit]
+Description=Ferti backend (REST, WebSocket, MQTT ingest, scheduler)
+After=network-online.target postgresql@17-main.service
+Wants=network-online.target
+
+[Service]
+User=ferti
+EnvironmentFile=/opt/ferti/.env
+ExecStart=/opt/ferti/server
+Restart=always
+RestartSec=3
+# The host also runs other services: cap memory, no disk writes (firmware lives in the DB).
+MemoryMax=256M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

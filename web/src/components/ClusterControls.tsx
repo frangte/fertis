@@ -7,37 +7,35 @@ import { Dialog } from './Dialog'
 import { ConfirmDialog } from './ConfirmDialog'
 import { CmdOutcome } from './CmdOutcome'
 
-type Action = { kind: 'run_now'; gh: number; recipe: number } | { kind: 'stop' } | { kind: 'reset_fault' } | { kind: 'ping' }
+type Action = { kind: 'run_now'; gh: number; recipe: number } | { kind: 'stop' } | { kind: 'reset_fault' }
 
-/** Run now / Stop / Reset fault / Ping. Never disabled by state: the device decides and its reason is shown. */
+/** Run now / Stop, plus Reset when the device holds a fault. The device decides; its answer is shown below. */
 export function ClusterControls({ cluster, live }: { cluster: Cluster; live?: LiveState }) {
   const { t } = useTranslation()
   const qc = useQueryClient()
   const [dialog, setDialog] = useState<'run' | 'stop' | 'reset' | null>(null)
   const m = useMutation({
     mutationFn: (a: Action) =>
-      a.kind === 'run_now' ? api.runNow(cluster.id, a.gh, a.recipe)
-        : a.kind === 'stop' ? api.stop(cluster.id)
-          : a.kind === 'reset_fault' ? api.resetFault(cluster.id) : api.ping(cluster.id),
+      a.kind === 'run_now' ? api.runNow(cluster.id, a.gh, a.recipe) : a.kind === 'stop' ? api.stop(cluster.id) : api.resetFault(cluster.id),
     onSettled: () => {
       qc.invalidateQueries({ queryKey: ['commands', cluster.id] })
       qc.invalidateQueries({ queryKey: ['jobs'] })
     },
   })
+  const fault = !!live?.fault || live?.state === 'FAULT'
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <button className="btn-primary" disabled={m.isPending} onClick={() => setDialog('run')}>▶ {t('control.runNow')}</button>
-      <button className="btn-ghost" disabled={m.isPending} onClick={() => setDialog('stop')}>■ {t('control.stop')}</button>
-      <button className={live?.fault ? 'btn bg-red-600 text-white hover:bg-red-700' : 'btn-ghost'} disabled={m.isPending}
-        onClick={() => setDialog('reset')}>↺ {t('control.reset')}</button>
-      <button className="btn-ghost" disabled={m.isPending} onClick={() => m.mutate({ kind: 'ping' })}>{t('cluster.ping')}</button>
+    <section className="space-y-2">
+      {fault && <button className="btn-danger w-full" disabled={m.isPending} onClick={() => setDialog('reset')}>{t('control.reset')}</button>}
+      <div className="grid grid-cols-[2fr_1fr] gap-2 sm:flex">
+        <button className="btn-primary" disabled={m.isPending} onClick={() => setDialog('run')}>▶ {t('control.runNow')}</button>
+        <button className="btn-ghost" disabled={m.isPending} onClick={() => setDialog('stop')}>■ {t('control.stop')}</button>
+      </div>
       {m.variables && (
-        <span className="flex flex-wrap items-center gap-1 text-sm">
-          <span className="font-medium">{t(`cmdType.${m.variables.kind}`)}:</span>
+        <p className="text-sm">
+          <span className="font-medium">{t(`cmdType.${m.variables.kind}`)}: </span>
           <CmdOutcome pending={m.isPending} error={m.error} result={m.data} />
-          {m.data?.job_id && m.data.ack?.ok && <span className="font-mono text-xs text-slate-500">{m.data.job_id}</span>}
-        </span>
+        </p>
       )}
 
       <RunNowDialog open={dialog === 'run'} cluster={cluster} onClose={() => setDialog(null)}
@@ -46,6 +44,17 @@ export function ClusterControls({ cluster, live }: { cluster: Cluster; live?: Li
         onClose={() => setDialog(null)} onConfirm={() => m.mutate({ kind: 'stop' })} />
       <ConfirmDialog open={dialog === 'reset'} danger title={t('control.resetTitle', { name: cluster.name })} body={t('control.resetBody')}
         onClose={() => setDialog(null)} onConfirm={() => m.mutate({ kind: 'reset_fault' })} />
+    </section>
+  )
+}
+
+export function PingButton({ clusterId }: { clusterId: number }) {
+  const { t } = useTranslation()
+  const m = useMutation({ mutationFn: () => api.ping(clusterId) })
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <button className="btn-ghost" disabled={m.isPending} onClick={() => m.mutate()}>{t('cluster.ping')}</button>
+      <CmdOutcome pending={m.isPending} error={m.error} result={m.data} />
     </div>
   )
 }
@@ -79,7 +88,7 @@ function RunNowDialog({ open, cluster, onClose, onRun }: { open: boolean; cluste
                 ))}
               </select>}
         </div>
-        <div className="flex justify-end gap-2 pt-2">
+        <div className="grid grid-cols-2 gap-2 pt-2 sm:flex sm:justify-end">
           <button type="button" className="btn-ghost" onClick={onClose}>{t('common.cancel')}</button>
           <button className="btn-primary" disabled={!ghValue || !recipeValue}>{t('control.run')}</button>
         </div>

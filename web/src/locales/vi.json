@@ -7,7 +7,7 @@
     "overview": "Tổng quan",
     "schedule": "Lịch",
     "recipes": "Công thức",
-    "jobs": "Lịch sử job",
+    "jobs": "Lịch sử",
     "alarms": "Cảnh báo",
     "logout": "Đăng xuất",
     "clusterDetail": "Chi tiết cụm",
@@ -55,7 +55,7 @@
   },
   "overview": {
     "clusters": "Các cụm",
-    "noClusters": "Trang trại chưa có cụm nào. Superadmin nhập thiết bị ở trang \"Thiết bị\"."
+    "noClusters": "Trang trại chưa có cụm nào. Superadmin nhập thiết bị ở Quản trị → Thiết bị."
   },
   "cluster": {
     "online": "Trực tuyến",
@@ -84,7 +84,11 @@
     "rejected": "Từ chối: {{reason}}",
     "noData": "Chưa có dữ liệu",
     "device": "Thiết bị",
-    "buffer": "Bộ đệm"
+    "buffer": "Bộ đệm",
+    "pressureShort": "Áp",
+    "alarmCount": "{{n}} cảnh báo đang mở",
+    "rig": "Sơ đồ giàn châm",
+    "tech": "Thông tin kỹ thuật"
   },
   "io": {
     "b8": "B8",
@@ -208,7 +212,7 @@
     "ping": "Ping"
   },
   "control": {
-    "runNow": "Chạy ngay",
+    "runNow": "Tưới ngay",
     "stop": "Dừng",
     "reset": "Reset lỗi",
     "greenhouse": "Nhà màng",
@@ -307,12 +311,13 @@
     "empty": "Chưa có lịch nào.",
     "noClusters": "Trang trại chưa có cụm.",
     "disabled": "tắt",
-    "preview": "Các job 48 giờ tới",
-    "previewEmpty": "Không có job nào trong 48 giờ tới.",
+    "preview": "Sắp chạy trong 48 giờ tới",
+    "previewEmpty": "Không có lần tưới nào trong 48 giờ tới.",
     "synced": "đã đồng bộ",
     "warnings": "Cảnh báo lịch",
     "overlap": "{{who}}: trùng giờ {{at}}{{detail}}",
-    "shiftedShort": "dời từ {{from}}"
+    "shiftedShort": "dời từ {{from}}",
+    "everyDay": "Hằng ngày"
   },
   "recipes": {
     "title": "Công thức",
@@ -336,7 +341,7 @@
     "duration": "Thời lượng"
   },
   "jobs": {
-    "title": "Lịch sử job",
+    "title": "Lịch sử tưới",
     "cluster": "Cụm",
     "greenhouse": "Nhà màng",
     "state": "Trạng thái",
@@ -349,8 +354,8 @@
     "source": "Nguồn",
     "fault": "Mã lỗi",
     "recipe": "Công thức",
-    "empty": "Không có job nào.",
-    "back": "Lịch sử job",
+    "empty": "Chưa có lần tưới nào trong khoảng này.",
+    "back": "Lịch sử tưới",
     "timeline": "Các bước",
     "chart": "Áp, EC, pH trong job",
     "replayed": "Dữ liệu gửi bù",
@@ -358,7 +363,9 @@
     "shifted": "Dời giờ",
     "events": "Sự kiện",
     "id": "Mã job",
-    "noSteps": "Job chưa chạy bước nào (bị từ chối hoặc chưa tới giờ)."
+    "noSteps": "Job chưa chạy bước nào (bị từ chối hoặc chưa tới giờ).",
+    "filters": "Bộ lọc",
+    "shiftedFrom": "Dời giờ, gốc {{at}}"
   },
   "alarms": {
     "title": "Cảnh báo",
@@ -380,7 +387,8 @@
     "job": "Job",
     "toastTitle": "Cảnh báo {{severity}}",
     "sound": "Âm báo",
-    "more": "+{{n}} cảnh báo khác"
+    "more": "+{{n}} cảnh báo khác",
+    "viewAll": "Xem {{n}} cảnh báo"
   },
   "apiError": {
     "bad_request": "Dữ liệu không hợp lệ",
@@ -440,6 +448,8 @@
     "hint": "Nhập thiết bị trước khi xuất kho. Thiết bị chưa nhập sẽ bị từ chối khi kết nối.",
     "register": "Nhập thiết bị",
     "id": "ID thiết bị (in trên board)",
+    "name": "Tên cụm",
+    "namePlaceholder": "Để trống thì lấy ID, ví dụ: KinCony B8 + E8v3 - 1",
     "product": "Sản phẩm",
     "pickProduct": "Chọn sản phẩm",
     "farm": "Trang trại",
@@ -448,6 +458,16 @@
     "greenhouses": "Số nhà màng",
     "neverSeen": "Chưa kết nối",
     "empty": "Chưa nhập thiết bị nào.",
-    "registerHint": "Cụm được tạo luôn (tên = ID, nhà màng \"Nhà 1..N\"). Admin trang trại đổi tên và gán label sau. Thiết bị nhận cấu hình khi kết nối lần đầu."
+    "registerHint": "Cụm được tạo luôn (nhà màng \"Nhà 1..N\"). Admin trang trại đổi tên và gán label sau. Thiết bị nhận cấu hình khi kết nối lần đầu.",
+    "unassigned": "Chưa gán trang trại"
+  },
+  "status": {
+    "run": "Đang tưới",
+    "idle": "Đang nghỉ",
+    "fault": "Có lỗi",
+    "off": "Mất kết nối",
+    "lastSeen": "Lần cuối thấy lúc {{at}}",
+    "neverSeen": "Chưa kết nối lần nào",
+    "manual": "Đang để chế độ Tay: lịch tự động sẽ không chạy"
   }
 }

@@ -38,23 +38,19 @@ export function Alarms() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end gap-2">
-        <FarmSelect />
-        <h1 className="sr-only">{t('alarms.title')}</h1>
-        <div>
-          <label className="label" htmlFor="a-sev">{t('alarms.severity')}</label>
-          <select id="a-sev" className="input" value={severity} onChange={(e) => setSeverity(e.target.value)}>
-            <option value="">{t('common.all')}</option>
-            {SEVERITIES.map((s) => <option key={s} value={s}>{t(`severity.${s}`)}</option>)}
-          </select>
+      <h1 className="text-xl font-bold">{t('alarms.title')}</h1>
+      <FarmSelect />
+      <div className="flex gap-2">
+        <div role="tablist" className="flex flex-1 gap-1 rounded-xl bg-slate-200/60 p-1 sm:flex-none">
+          {(['open', 'closed'] as const).map((k) => (
+            <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
+              className={`min-h-9 flex-1 rounded-lg px-4 ${tab === k ? 'bg-white font-semibold shadow-sm' : 'text-slate-600'}`}>{t(`alarms.${k}`)}</button>
+          ))}
         </div>
-      </div>
-
-      <div role="tablist" className="flex gap-1 rounded-lg bg-slate-100 p-1 sm:w-fit">
-        {(['open', 'closed'] as const).map((k) => (
-          <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
-            className={`flex-1 rounded-md px-4 py-1.5 text-sm ${tab === k ? 'bg-white font-semibold shadow-sm' : 'text-slate-600'}`}>{t(`alarms.${k}`)}</button>
-        ))}
+        <select aria-label={t('alarms.severity')} className="input w-auto" value={severity} onChange={(e) => setSeverity(e.target.value)}>
+          <option value="">{t('alarms.severity')}: {t('common.all')}</option>
+          {SEVERITIES.map((s) => <option key={s} value={s}>{t(`severity.${s}`)}</option>)}
+        </select>
       </div>
 
       {reset.variables != null && (
@@ -66,25 +62,27 @@ export function Alarms() {
 
       <ul className="space-y-2">
         {items.map((a) => (
-          <li key={a.id} className={`card flex flex-wrap items-start gap-3 border-l-4 ${a.severity === 'critical' ? 'border-l-red-600' : a.severity === 'high' ? 'border-l-orange-500' : 'border-l-slate-300'}`}>
-            <SeverityBadge severity={a.severity} />
-            <div className="min-w-0 flex-1 space-y-0.5">
-              <p className="font-semibold">{codeLabel(t, a.code)}
-                {a.latched && !a.cleared_at && <span className="ml-2 rounded bg-red-100 px-1.5 text-xs font-medium text-red-800">{t('alarms.latched')}</span>}</p>
-              <p className="text-xs text-slate-500">
+          <li key={a.id} className={`card space-y-2 border-l-4 ${a.severity === 'critical' ? 'border-l-red-600' : a.severity === 'high' ? 'border-l-orange-500' : 'border-l-slate-300'}`}>
+            <div className="flex flex-wrap items-center gap-2">
+              <SeverityBadge severity={a.severity} />
+              {a.latched && !a.cleared_at && <span className="pill bg-red-100 text-red-800">{t('alarms.latched')}</span>}
+            </div>
+            <div className="space-y-0.5">
+              <p className="text-lg font-semibold leading-snug">{codeLabel(t, a.code)}</p>
+              <p className="text-sm text-slate-500">
                 {a.cluster_id != null ? <Link className="text-emerald-800 hover:underline" to={`/clusters/${a.cluster_id}`}>{clusterName(a.cluster_id)}</Link> : a.device_id}
                 {' · '}{t('alarms.raised')} {dateTime(a.raised_at)}
                 {a.job_id && <> · {t('alarms.job')} <Link className="font-mono hover:underline" to={`/jobs/${encodeURIComponent(a.job_id)}`}>{a.job_id}</Link></>}
               </p>
-              {a.message && <p className="text-sm text-slate-600">{a.message}</p>}
-              {a.cleared_at && <p className="text-xs text-slate-500">{t('alarms.cleared', { at: dateTime(a.cleared_at) })}</p>}
-              {a.acked_at && <p className="text-xs text-emerald-700">{t('alarms.acked', { at: dateTime(a.acked_at) })}{a.ack_note ? ` — ${a.ack_note}` : ''}</p>}
+              {a.message && <p className="text-slate-700">{a.message}</p>}
+              {a.cleared_at && <p className="text-sm text-slate-500">{t('alarms.cleared', { at: dateTime(a.cleared_at) })}</p>}
+              {a.acked_at && <p className="text-sm text-emerald-700">{t('alarms.acked', { at: dateTime(a.acked_at) })}{a.ack_note ? ` — ${a.ack_note}` : ''}</p>}
             </div>
-            <div className="flex gap-2">
+            <div className="flex gap-2 empty:hidden">
               {canWrite && a.cluster_id != null && latchedClusters.has(a.cluster_id) && a.latched && !a.cleared_at && (
-                <button className="btn bg-red-600 py-1 text-white hover:bg-red-700" onClick={() => setResetting(a.cluster_id)}>↺ {t('alarms.resetCluster')}</button>
+                <button className="btn-danger flex-1 sm:flex-none" onClick={() => setResetting(a.cluster_id)}>{t('alarms.resetCluster')}</button>
               )}
-              {!a.acked_at && <button className="btn-primary py-1" onClick={() => setAcking(a)}>{t('alarms.ack')}</button>}
+              {!a.acked_at && <button className="btn-primary flex-1 sm:flex-none" onClick={() => setAcking(a)}>{t('alarms.ack')}</button>}
             </div>
           </li>
         ))}
@@ -119,10 +117,10 @@ function AckDialog({ alarm, onClose }: { alarm: Alarm | null; onClose: () => voi
         <p className="font-medium">{alarm && codeLabel(t, alarm.code)}</p>
         <div>
           <label className="label" htmlFor="ack-note">{t('alarms.note')}</label>
-          <textarea id="ack-note" className="input min-h-20" value={note} onChange={(e) => setNote(e.target.value)} />
+          <textarea id="ack-note" className="input min-h-24 py-2" value={note} onChange={(e) => setNote(e.target.value)} />
         </div>
         {m.isError && <p role="alert" className="text-sm text-red-600">{errorText(t, m.error)}</p>}
-        <div className="flex justify-end gap-2">
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
           <button type="button" className="btn-ghost" onClick={onClose}>{t('common.cancel')}</button>
           <button className="btn-primary" disabled={m.isPending}>{t('alarms.ack')}</button>
         </div>

@@ -29,64 +29,51 @@ export function SchedulePage() {
 
   const clusters = ov.data?.clusters.map((c) => c.cluster) ?? []
   const recipeById = useMemo(() => new Map(recipes.data?.items.map((r) => [r.id, r])), [recipes.data])
-  const rows = clusters.filter((c) => !onlyCluster || c.id === onlyCluster).flatMap((c) => c.greenhouses.map((g) => ({ c, g })))
+  const ghName = (s: Schedule) => {
+    const c = clusters.find((x) => x.id === s.cluster_id)
+    return `${c?.greenhouses.find((g) => g.id === s.greenhouse_id)?.name ?? '?'} · ${c?.name ?? ''}`
+  }
+  const days = (d: number[]) => (d.length === 7 ? t('schedule.everyDay') : d.map((x) => t(`weekday.${x}`)).join(' '))
+  const list = (schedules.data?.items ?? [])
+    .filter((s) => !onlyCluster || s.cluster_id === onlyCluster)
+    .sort((a, b) => a.start_time.localeCompare(b.start_time) || ghName(a).localeCompare(ghName(b)))
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end gap-2">
-        <FarmSelect />
-        <h1 className="sr-only">{t('schedule.title')}</h1>
+    <div className="space-y-4">
+      <div className="flex items-center gap-2">
+        <h1 className="text-xl font-bold">{t('schedule.title')}</h1>
         {canWrite && <button className="btn-primary ml-auto" disabled={!clusters.length} onClick={() => setEditing('new')}>+ {t('schedule.add')}</button>}
       </div>
+      <FarmSelect />
 
-      <section className="card">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <section className="card space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-semibold">{t('schedule.week')}</h2>
-          <select aria-label={t('schedule.cluster')} className="input w-auto py-1" value={onlyCluster} onChange={(e) => setOnlyCluster(Number(e.target.value))}>
-            <option value={0}>{t('schedule.cluster')}: {t('common.all')}</option>
-            {clusters.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
+          {clusters.length > 1 && (
+            <select aria-label={t('schedule.cluster')} className="input w-auto" value={onlyCluster} onChange={(e) => setOnlyCluster(Number(e.target.value))}>
+              <option value={0}>{t('schedule.cluster')}: {t('common.all')}</option>
+              {clusters.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          )}
         </div>
-        {schedules.isError && <p role="alert" className="mb-2 text-sm text-red-600">{errorText(t, schedules.error)}</p>}
-        {ov.isSuccess && !clusters.length && <p className="text-sm text-slate-500">{t('schedule.noClusters')}</p>}
-        {schedules.isSuccess && !schedules.data.items.length && clusters.length > 0 && <p className="mb-2 text-sm text-slate-500">{t('schedule.empty')}</p>}
-        {rows.length > 0 && (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[44rem] table-fixed border-collapse text-sm">
-              <thead>
-                <tr className="text-xs text-slate-500">
-                  <th className="w-40 py-1 text-left font-medium">{t('schedule.cluster')} / {t('schedule.greenhouse')}</th>
-                  {DAYS.map((d) => <th key={d} className="font-medium">{t(`weekday.${d}`)}</th>)}
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map(({ c, g }) => (
-                  <tr key={g.id} className="border-t border-slate-100 align-top">
-                    <th className="py-2 pr-2 text-left font-normal">
-                      <div className="font-medium">{g.name}</div><div className="text-xs text-slate-500">{c.name}</div>
-                    </th>
-                    {DAYS.map((d) => (
-                      <td key={d} className="p-1">
-                        <div className="flex flex-col gap-1">
-                          {schedules.data?.items
-                            .filter((s) => s.greenhouse_id === g.id && s.days_of_week.includes(d))
-                            .sort((a, b) => a.start_time.localeCompare(b.start_time))
-                            .map((s) => (
-                              <button key={s.id} disabled={!canWrite} onClick={() => setEditing(s)} title={recipeById.get(s.recipe_id)?.name}
-                                className={`rounded-md px-1.5 py-0.5 text-left text-xs ${s.enabled ? 'bg-emerald-100 text-emerald-900 hover:bg-emerald-200' : 'bg-slate-100 text-slate-500 line-through'}`}>
-                                <span className="font-semibold tabular-nums">{hhmm(s.start_time)}</span>
-                                <span className="block truncate">{recipeById.get(s.recipe_id)?.name ?? `#${s.recipe_id}`}</span>
-                              </button>
-                            ))}
-                        </div>
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+        {schedules.isError && <p role="alert" className="text-sm text-red-600">{errorText(t, schedules.error)}</p>}
+        {ov.isSuccess && !clusters.length && <p className="text-slate-500">{t('schedule.noClusters')}</p>}
+        {schedules.isSuccess && !list.length && clusters.length > 0 && <p className="text-slate-500">{t('schedule.empty')}</p>}
+        <ul className="-mx-4 divide-y divide-slate-100 border-t border-slate-100 empty:hidden">
+          {list.map((s) => (
+            <li key={s.id}>
+              <button disabled={!canWrite} onClick={() => setEditing(s)}
+                className={`flex w-full items-start gap-3 px-4 py-3 text-left enabled:hover:bg-slate-50 enabled:active:bg-slate-100 ${s.enabled ? '' : 'opacity-50'}`}>
+                <span className="w-14 shrink-0 text-lg font-semibold tabular-nums">{hhmm(s.start_time)}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-medium">{ghName(s)}</span>
+                  <span className="block text-sm text-slate-500">{recipeById.get(s.recipe_id)?.name ?? `#${s.recipe_id}`} · {days(s.days_of_week)}</span>
+                </span>
+                {!s.enabled && <span className="pill bg-slate-100 text-slate-600">{t('schedule.disabled')}</span>}
+              </button>
+            </li>
+          ))}
+        </ul>
       </section>
 
       {fid && <PreviewSection farmId={fid} clusters={clusters} recipeById={recipeById} />}
@@ -125,13 +112,15 @@ function PreviewSection({ farmId, clusters, recipeById }: { farmId: number; clus
       {q.isSuccess && !items.length && <p className="text-sm text-slate-500">{t('schedule.previewEmpty')}</p>}
       <ul className="divide-y divide-slate-100">
         {items.map((j) => (
-          <li key={j.id} className={`flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm ${j.conflict ? 'bg-amber-50' : ''}`}>
-            <span className="w-28 font-semibold tabular-nums">
+          <li key={j.id} className={`flex items-start gap-3 py-3 ${j.conflict ? '-mx-4 bg-amber-50 px-4' : ''}`}>
+            <span className="w-20 shrink-0 font-semibold tabular-nums">
               {dayHm(j.start_at)}
               {j.shifted && <span className="block text-xs font-normal text-amber-700">{t('schedule.shiftedShort', { from: hm(j.planned_start_at) })}</span>}
             </span>
-            <span className="min-w-40 flex-1">{who(j.cluster_id, j.greenhouse_no)}</span>
-            <span className="text-slate-600">{recipeById.get(j.recipe_id)?.name ?? `#${j.recipe_id}`}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-medium">{who(j.cluster_id, j.greenhouse_no)}</span>
+              <span className="block text-sm text-slate-500">{recipeById.get(j.recipe_id)?.name ?? `#${j.recipe_id}`}</span>
+            </span>
             <JobStateBadge state={j.state} />
           </li>
         ))}
@@ -212,7 +201,7 @@ function ScheduleDialog({ schedule, clusters, recipes, onClose }: { schedule: Sc
             <legend className="label">{t('schedule.days')}</legend>
             <div className="flex flex-wrap gap-1">
               {DAYS.map((day) => (
-                <label key={day} className={`cursor-pointer rounded-lg border px-2.5 py-1.5 text-sm ${d.days_of_week.includes(day) ? 'border-emerald-600 bg-emerald-50 font-semibold text-emerald-800' : 'border-slate-300'}`}>
+                <label key={day} className={`flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-xl border px-2 sm:min-h-9 ${d.days_of_week.includes(day) ? 'border-emerald-600 bg-emerald-50 font-semibold text-emerald-800' : 'border-slate-300'}`}>
                   <input type="checkbox" className="sr-only" checked={d.days_of_week.includes(day)} onChange={() => toggleDay(day)} />
                   {t(`weekday.${day}`)}
                 </label>
@@ -229,8 +218,8 @@ function ScheduleDialog({ schedule, clusters, recipes, onClose }: { schedule: Sc
               <input id="s-vt" className="input" type="date" value={d.valid_to ?? ''} onChange={(e) => setD({ ...d, valid_to: e.target.value || null })} />
             </div>
           </div>
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" className="h-4 w-4 accent-emerald-700" checked={d.enabled} onChange={(e) => setD({ ...d, enabled: e.target.checked })} />
+          <label className="flex min-h-11 items-center gap-3">
+            <input type="checkbox" className="h-5 w-5 accent-emerald-700" checked={d.enabled} onChange={(e) => setD({ ...d, enabled: e.target.checked })} />
             {t('schedule.enabled')}
           </label>
           {(save.isError || del.isError) && <p role="alert" className="text-sm text-red-600">{errorText(t, (save.error ?? del.error)!)}</p>}

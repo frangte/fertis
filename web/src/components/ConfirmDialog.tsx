@@ -7,10 +7,10 @@ export function ConfirmDialog({ open, title, body, onConfirm, onClose, danger }:
   const { t } = useTranslation()
   return (
     <Dialog open={open} onClose={onClose} title={title}>
-      {body && <p className="mb-4 text-sm text-slate-600">{body}</p>}
-      <div className="flex justify-end gap-2">
+      {body && <p className="mb-4 text-slate-600">{body}</p>}
+      <div className="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
         <button type="button" className="btn-ghost" onClick={onClose}>{t('common.cancel')}</button>
-        <button type="button" className={danger ? 'btn bg-red-600 text-white hover:bg-red-700' : 'btn-primary'}
+        <button type="button" className={danger ? 'btn-danger' : 'btn-primary'}
           onClick={() => { onConfirm(); onClose() }}>{t('common.confirm')}</button>
       </div>
     </Dialog>

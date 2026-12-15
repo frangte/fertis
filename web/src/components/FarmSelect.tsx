@@ -17,9 +17,11 @@ export function useFarm() {
   return { farms, list, farm, setFarmId }
 }
 
+/** Hidden with a single farm: the header already names it. */
 export function FarmSelect() {
   const { t } = useTranslation()
   const { list, farm, setFarmId } = useFarm()
+  if (list.length < 2) return null
   return (
     <div className="min-w-48 flex-1 sm:flex-none">
       <label className="label" htmlFor="farm">{t('farm.select')}</label>

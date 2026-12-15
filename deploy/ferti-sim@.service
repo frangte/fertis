@@ -1,0 +1,23 @@
+# Installed by scripts/deploy.sh: simulator instance N runs device sim-00N (ferti-sim@1 → sim-001).
+# The first to bind 127.0.0.1:7007 serves the 3D hub, published by Caddy behind a password.
+# shortcut: the id pads to 3 digits only for N ≤ 9; past that, change the -id format.
+[Unit]
+Description=Ferti simulator sim-00%i
+After=ferti.service emqx.service
+
+[Service]
+User=ferti
+EnvironmentFile=/opt/ferti/.env
+Environment=ADMIN_USER=admin
+ExecStart=/opt/ferti/simdevice -id sim-00%i -seed %i -api http://127.0.0.1:8180 -broker tcp://127.0.0.1:1883 -data /var/lib/ferti-sim
+StateDirectory=ferti-sim
+Restart=always
+RestartSec=3
+MemoryMax=128M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

@@ -36,8 +36,8 @@ export function Products() {
                 <p className="font-semibold">{p.name}</p>
                 <p className="text-xs text-slate-500">{p.code}{p.fw_version && ` · firmware ${p.fw_version}`}</p>
               </div>
-              <button className="btn-ghost ml-auto py-1" onClick={() => setEditing(p)}>{t('common.edit')}</button>
-              <button className="btn-ghost py-1 text-red-700" onClick={() => setDeleting(p)}>{t('common.delete')}</button>
+              <button className="btn-ghost ml-auto" onClick={() => setEditing(p)}>{t('common.edit')}</button>
+              <button className="btn-ghost text-red-700" onClick={() => setDeleting(p)}>{t('common.delete')}</button>
             </div>
             {p.description && <p className="text-sm text-slate-600">{p.description}</p>}
             {p.components.length > 0 && (
@@ -75,7 +75,7 @@ function Firmware({ product }: { product: Product }) {
       {product.firmware_uploaded_at && <span className="text-xs text-slate-500">{new Date(product.firmware_uploaded_at).toLocaleString('vi-VN')}</span>}
       <input ref={input} type="file" className="hidden" aria-label={t('product.upload')}
         onChange={(e) => { const f = e.target.files?.[0]; if (f) up.mutate(f); e.target.value = '' }} />
-      <button className="btn-ghost ml-auto py-1" disabled={up.isPending} onClick={() => input.current?.click()}>
+      <button className="btn-ghost ml-auto" disabled={up.isPending} onClick={() => input.current?.click()}>
         {up.isPending ? t('product.uploading') : t('product.upload')}
       </button>
       {up.isError && <p role="alert" className="w-full text-red-600">{t('common.error', { msg: up.error.message })}</p>}
@@ -131,7 +131,7 @@ function ProductDialog({ product, onClose }: { product: Product | 'new' | null; 
                 onClick={() => setF({ ...f, components: f.components.filter((_, j) => j !== i) })}>✕</button>
             </div>
           ))}
-          <button type="button" className="btn-ghost py-1" onClick={() => setF({ ...f, components: [...f.components, { name: '', qty: 1 }] })}>
+          <button type="button" className="btn-ghost" onClick={() => setF({ ...f, components: [...f.components, { name: '', qty: 1 }] })}>
             + {t('product.addComponent')}
           </button>
         </fieldset>
