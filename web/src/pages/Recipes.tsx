@@ -8,6 +8,7 @@ import { Dialog } from '../components/Dialog'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { useMe } from '../components/useMe'
 import { errorText } from '../format'
+import { NumberInput } from '../components/NumberInput'
 
 type Draft = Omit<Recipe, 'id' | 'farm_id'>
 const EMPTY: Draft = { name: '', dosing_pair: 1, pre_s: 60, dose_s: 300, flush_s: 120, ec_min: null, ec_max: null, ph_min: null, ph_max: null, stop_on_ec: false }
@@ -49,7 +50,7 @@ export function Recipes() {
               <span className="pill bg-emerald-50 text-emerald-800">{t('io.pair', { n: r.dosing_pair })}</span>
             </div>
             <dl className="grid grid-cols-2 gap-x-3 gap-y-1">
-              <dt className="text-slate-500">{t('recipes.duration')}</dt><dd className="tabular-nums">{r.pre_s} / {r.dose_s} / {r.flush_s} s</dd>
+              <dt className="text-slate-500">{t('recipes.duration')}</dt><dd className="tabular-nums">{r.pre_s} / {r.dose_s} / {r.flush_s}</dd>
               <dt className="text-slate-500">{t('recipes.ec')}</dt><dd className="tabular-nums">{range(r.ec_min, r.ec_max)}</dd>
               <dt className="text-slate-500">{t('recipes.ph')}</dt><dd className="tabular-nums">{range(r.ph_min, r.ph_max)}</dd>
               <dt className="text-slate-500">{t('recipes.stopOnEc')}</dt><dd>{t(r.stop_on_ec ? 'common.yes' : 'common.no')}</dd>
@@ -87,14 +88,14 @@ function RecipeDialog({ farmId, recipe, onClose }: { farmId: number; recipe: Rec
   const numField = (k: 'pre_s' | 'dose_s' | 'flush_s', label: string, min: number) => (
     <div>
       <label className="label" htmlFor={`r-${k}`}>{label}</label>
-      <input id={`r-${k}`} className="input" type="number" min={min} step={1} required value={d[k]}
+      <NumberInput id={`r-${k}`} className="input" min={min} step={1} required value={d[k]}
         onChange={(e) => setD({ ...d, [k]: Number(e.target.value) })} />
     </div>
   )
   const optField = (k: 'ec_min' | 'ec_max' | 'ph_min' | 'ph_max', label: string, max: number) => (
     <div>
       <label className="label" htmlFor={`r-${k}`}>{label}</label>
-      <input id={`r-${k}`} className="input" type="number" min={0} max={max} step="any" value={d[k] ?? ''}
+      <NumberInput id={`r-${k}`} className="input" min={0} max={max} step="any" value={d[k] ?? ''}
         onChange={(e) => setD({ ...d, [k]: e.target.value === '' ? null : Number(e.target.value) })} />
     </div>
   )

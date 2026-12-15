@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { api, type ProductBody } from '../api/client'
 import type { Component, Product } from '../api/types'
 import { Dialog } from '../components/Dialog'
+import { NumberInput } from '../components/NumberInput'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { useMe } from '../components/useMe'
 
@@ -123,7 +124,7 @@ function ProductDialog({ product, onClose }: { product: Product | 'new' | null; 
           <legend className="label">{t('product.components')}</legend>
           {f.components.map((c, i) => (
             <div key={i} className="flex gap-2">
-              <input className="input w-20" type="number" min={1} max={10000} required aria-label={t('product.qty')} value={c.qty}
+              <NumberInput className="input w-20" min={1} max={10000} required aria-label={t('product.qty')} value={c.qty}
                 onChange={(e) => setComp(i, { qty: Number(e.target.value) })} />
               <input className="input" required maxLength={120} aria-label={t('product.componentName')} placeholder={t('product.componentName')} value={c.name}
                 onChange={(e) => setComp(i, { name: e.target.value })} />

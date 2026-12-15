@@ -1,5 +1,8 @@
 import type { TFunction } from 'i18next'
 
+/** "040" → "40", "-05" → "-5", "00.5" → "0.5"; anything else unchanged. */
+export const noLeadingZeros = (s: string) => s.replace(/^(-?)0+(?=\d)/, '$1')
+
 export const num = (v: number | null | undefined, digits = 2) => (v == null ? '—' : v.toFixed(digits))
 
 export const ms = (v: number | null | undefined) =>
