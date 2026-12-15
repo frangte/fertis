@@ -10,7 +10,7 @@ import { Dialog } from '../components/Dialog'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { useMe } from '../components/useMe'
 import { CmdOutcome } from '../components/CmdOutcome'
-import { codeLabel, dateTime, errorText } from '../format'
+import { alarmMessage, codeLabel, dateTime, errorText } from '../format'
 import { useSubscription } from '../live/ws'
 import { useLive } from '../live/store'
 
@@ -74,7 +74,7 @@ export function Alarms() {
                 {' · '}{t('alarms.raised')} {dateTime(a.raised_at)}
                 {a.job_id && <> · {t('alarms.job')} <Link className="font-mono hover:underline" to={`/jobs/${encodeURIComponent(a.job_id)}`}>{a.job_id}</Link></>}
               </p>
-              {a.message && <p className="text-slate-700">{a.message}</p>}
+              {a.message && <p className="text-slate-700">{alarmMessage(t, a.code, a.message)}</p>}
               {a.cleared_at && <p className="text-sm text-slate-500">{t('alarms.cleared', { at: dateTime(a.cleared_at) })}</p>}
               {a.acked_at && <p className="text-sm text-emerald-700">{t('alarms.acked', { at: dateTime(a.acked_at) })}{a.ack_note ? ` — ${a.ack_note}` : ''}</p>}
             </div>
