@@ -552,6 +552,39 @@ func TestCirculationRotates(t *testing.T) {
 	}
 }
 
+func TestCirculationPerGreenhouse(t *testing.T) {
+	r := newRig(t)
+	cfg := testConfig(2)
+	rc := mkJob("", 0, 2, 10, 30, 10) // ~53 s a run
+	cfg.Circulation = protocol.CirculationCfg{Enabled: true, Job: &rc, RestS: 60, UTCOffsetS: 7 * 3600, Greenhouses: []protocol.CircGreenhouse{
+		{No: 1, Off: true},
+		{No: 3, RestS: 60, FromMin: 7 * 60, ToMin: 16 * 60}, // t0 is 06:00: outside
+		{No: 4, RestS: 600}, // all day, rests longer
+	}}
+	if a := r.cmd(protocol.Cmd{Type: protocol.CmdSetConfig, DeviceConfig: cfg}); !a.OK {
+		t.Fatalf("set_config: %+v", a)
+	}
+	ran := func() map[int]int {
+		n := map[int]int{}
+		for _, e := range r.events(protocol.EvJobStep) {
+			var d protocol.JobStepData
+			_ = json.Unmarshal(e.Data, &d)
+			if d.Step == protocol.StatePrecheck {
+				n[d.Greenhouse]++
+			}
+		}
+		return n
+	}
+	r.tick(580 * time.Second)
+	if n := ran(); n[2] < 2 || n[5] < 2 || n[1]+n[3]+n[4] != 0 {
+		t.Fatalf("before g4's rest: %v", n)
+	}
+	r.until(func() bool { return ran()[4] > 0 }, 120*time.Second, "g4 after its own rest_s")
+	if n := ran(); n[1]+n[3] != 0 {
+		t.Fatalf("off / out-of-window greenhouse ran: %v", n)
+	}
+}
+
 func TestCirculationYieldsToScheduleAndStop(t *testing.T) {
 	r := newRig(t)
 	cfg := testConfig(2)

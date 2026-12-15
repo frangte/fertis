@@ -119,8 +119,7 @@ type Controller struct {
 	overSince, lowSince, mismatchSince time.Time
 	zoneOnAt                           [5]time.Time
 
-	circDone [5]time.Time // per greenhouse: last circulation run ended (RAM only)
-	circHold time.Time    // boot or manual stop of a circulation run
+	circDone [5]time.Time // per greenhouse: last circulation run ended, or boot / manual stop (RAM only)
 	circNext int          // rotation index into Config.Greenhouses
 
 	seq        int64
@@ -145,7 +144,7 @@ func New(d Deps) *Controller {
 	c := &Controller{d: d, log: d.Log.With("fw", d.DeviceID), warn: map[string]bool{}, state: protocol.StateIdle}
 	c.now = d.Clock.Now()
 	c.bootAt = c.now
-	c.circHold = c.now
+	c.holdCirc() // no pump start by surprise after power returns
 	for i := range 8 {
 		d.IO.SetB8(i, false)
 		_ = d.IO.SetE8(i, false) // E8 may be unreachable; it drops its coils on its own after a comms timeout

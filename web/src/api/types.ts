@@ -45,7 +45,12 @@ export interface DeviceConfig {
 }
 
 /** Device-side cycle: the recipe runs on each enabled greenhouse in turn, each then rests rest_s. from_min == to_min = all day. */
-export interface Circulation { enabled: boolean; recipe_id?: number; rest_s: number; from_min: number; to_min: number }
+export interface Circulation {
+  enabled: boolean; recipe_id?: number; rest_s: number; from_min: number; to_min: number
+  /** Per-greenhouse override: off skips it, otherwise its rest_s and window replace the cluster's. */
+  greenhouses?: CircGreenhouse[]
+}
+export interface CircGreenhouse { no: number; off?: boolean; rest_s: number; from_min: number; to_min: number }
 
 export interface Cluster {
   id: number; farm_id: number; device_id: string; label_id: number | null; name: string; config_version: number

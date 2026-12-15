@@ -17,6 +17,14 @@ type Row = { no: number; name: string; enabled: boolean }
 const toHM = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
 const toMin = (s: string) => { const [h, m] = s.split(':').map(Number); return h * 60 + m }
 
+/** Circulation rest + daily window as form strings; from_min == to_min on the wire = all day. */
+type Win = { rest: string; allDay: boolean; from: string; to: string }
+const winFrom = (rest_s?: number, from?: number, to?: number): Win => ({
+  rest: String((rest_s ?? 26 * 60) / 60), allDay: (from ?? 0) === (to ?? 0), from: toHM(from || 6 * 60), to: toHM(to || 18 * 60),
+})
+const winTo = (w: Win) => ({ rest_s: Math.round(Number(w.rest) * 60), from_min: w.allDay ? 0 : toMin(w.from), to_min: w.allDay ? 0 : toMin(w.to) })
+type GhCirc = Win & { no: number; mode: 'cluster' | 'custom' | 'off' }
+
 /** Edit cluster name, greenhouse/pair names + enabled, thresholds; PATCH sends set_config and shows the ack. */
 export function ConfigEditor({ cluster }: { cluster: Cluster }) {
   const { t } = useTranslation()
@@ -29,9 +37,14 @@ export function ConfigEditor({ cluster }: { cluster: Cluster }) {
     Object.fromEntries(Object.keys(DEFAULTS).map((k) => [k, String(cluster.config?.thresholds?.[k] || DEFAULTS[k])])))
   const ci = cluster.config?.circulation
   const [circ, setCirc] = useState({
-    enabled: ci?.enabled ?? false, recipe: String(ci?.recipe_id ?? ''), rest: String((ci?.rest_s ?? 26 * 60) / 60),
-    allDay: (ci?.from_min ?? 0) === (ci?.to_min ?? 0), from: toHM(ci?.from_min || 6 * 60), to: toHM(ci?.to_min || 18 * 60),
+    enabled: ci?.enabled ?? false, recipe: String(ci?.recipe_id ?? ''), ...winFrom(ci?.rest_s, ci?.from_min, ci?.to_min),
   })
+  // A greenhouse without an override starts its "custom" fields from the cluster's values.
+  const [ghCirc, setGhCirc] = useState<GhCirc[]>(() => cluster.greenhouses.map(({ no }) => {
+    const o = ci?.greenhouses?.find((g) => g.no === no)
+    return { no, mode: !o ? 'cluster' : o.off ? 'off' : 'custom', ...(o && !o.off ? winFrom(o.rest_s, o.from_min, o.to_min) : winFrom(ci?.rest_s, ci?.from_min, ci?.to_min)) }
+  }))
+  const setGh = (i: number, p: Partial<GhCirc>) => setGhCirc(ghCirc.map((g, j) => (j === i ? { ...g, ...p } : g)))
   const recipes = useQuery({ queryKey: ['recipes', cluster.farm_id], queryFn: () => api.recipes(cluster.farm_id) })
 
   const m = useMutation({
@@ -41,8 +54,9 @@ export function ConfigEditor({ cluster }: { cluster: Cluster }) {
       dosing_pairs: pairs.map((p) => ({ ...p, name: p.name.trim() })),
       thresholds: Object.fromEntries(Object.entries(th).map(([k, v]) => [k, Number(v)])),
       circulation: {
-        enabled: circ.enabled, recipe_id: circ.recipe ? Number(circ.recipe) : undefined, rest_s: Math.round(Number(circ.rest) * 60),
-        from_min: circ.allDay ? 0 : toMin(circ.from), to_min: circ.allDay ? 0 : toMin(circ.to),
+        enabled: circ.enabled, recipe_id: circ.recipe ? Number(circ.recipe) : undefined, ...winTo(circ),
+        greenhouses: ghCirc.filter((g) => g.mode !== 'cluster').map((g) =>
+          g.mode === 'off' ? { no: g.no, off: true, rest_s: 0, from_min: 0, to_min: 0 } : { no: g.no, ...winTo(g) }),
       },
     }),
     onSuccess: () => {
@@ -83,23 +97,27 @@ export function ConfigEditor({ cluster }: { cluster: Cluster }) {
               ))}
             </select>
           </div>
-          <div>
-            <label className="label" htmlFor="circ-rest">{t('config.circ.rest')}</label>
-            <input id="circ-rest" className="input" type="number" min={0} step="any" required value={circ.rest} onChange={(e) => setCirc({ ...circ, rest: e.target.value })} />
-          </div>
-          <div className="space-y-1">
-            <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" className="h-4 w-4 accent-emerald-700" checked={circ.allDay} onChange={(e) => setCirc({ ...circ, allDay: e.target.checked })} />
-              {t('config.circ.allDay')}
-            </label>
-            {!circ.allDay && (
-              <div className="flex items-center gap-1">
-                <input aria-label={t('config.circ.from')} className="input" type="time" required value={circ.from} onChange={(e) => setCirc({ ...circ, from: e.target.value })} />
-                <span>–</span>
-                <input aria-label={t('config.circ.to')} className="input" type="time" required value={circ.to} onChange={(e) => setCirc({ ...circ, to: e.target.value })} />
+          <WindowFields id="circ" value={circ} onChange={(w) => setCirc({ ...circ, ...w })} />
+        </div>
+        <p className="mt-4 mb-1 text-sm font-medium">{t('config.circ.perGh')}</p>
+        <p className="mb-2 text-xs text-slate-500">{t('config.circ.perGhHint')}</p>
+        <div className="space-y-2">
+          {ghCirc.map((g, i) => {
+            const label = ghs.find((h) => h.no === g.no)?.name || String(g.no)
+            return (
+              <div key={g.no} role="group" aria-label={label} className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div>
+                  <label className="label" htmlFor={`circ-gh-${g.no}`}>{label}</label>
+                  <select id={`circ-gh-${g.no}`} className="input" value={g.mode} onChange={(e) => setGh(i, { mode: e.target.value as GhCirc['mode'] })}>
+                    <option value="cluster">{t('config.circ.mode.cluster')}</option>
+                    <option value="custom">{t('config.circ.mode.custom')}</option>
+                    <option value="off">{t('config.circ.mode.off')}</option>
+                  </select>
+                </div>
+                {g.mode === 'custom' && <WindowFields id={`circ-gh-${g.no}`} value={g} onChange={(w) => setGh(i, w)} />}
               </div>
-            )}
-          </div>
+            )
+          })}
         </div>
       </fieldset>
 
@@ -121,6 +139,33 @@ export function ConfigEditor({ cluster }: { cluster: Cluster }) {
         <CmdOutcome pending={m.isPending} error={m.error} result={m.data} />
       </div>
     </form>
+  )
+}
+
+/** Rest minutes + "all day" or a from–to window; two grid cells. */
+function WindowFields({ id, value: w, onChange }: { id: string; value: Win; onChange: (w: Win) => void }) {
+  const { t } = useTranslation()
+  const set = (p: Partial<Win>) => onChange({ rest: w.rest, allDay: w.allDay, from: w.from, to: w.to, ...p })
+  return (
+    <>
+      <div>
+        <label className="label" htmlFor={`${id}-rest`}>{t('config.circ.rest')}</label>
+        <input id={`${id}-rest`} className="input" type="number" min={0} step="any" required value={w.rest} onChange={(e) => set({ rest: e.target.value })} />
+      </div>
+      <div className="space-y-1">
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" className="h-4 w-4 accent-emerald-700" checked={w.allDay} onChange={(e) => set({ allDay: e.target.checked })} />
+          {t('config.circ.allDay')}
+        </label>
+        {!w.allDay && (
+          <div className="flex items-center gap-1">
+            <input aria-label={t('config.circ.from')} className="input" type="time" required value={w.from} onChange={(e) => set({ from: e.target.value })} />
+            <span>–</span>
+            <input aria-label={t('config.circ.to')} className="input" type="time" required value={w.to} onChange={(e) => set({ to: e.target.value })} />
+          </div>
+        )}
+      </div>
+    </>
   )
 }
 

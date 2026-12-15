@@ -326,7 +326,7 @@ func (c *Controller) endJob(res protocol.JobResult, code string) {
 	if isCirc(j.JobID) {
 		c.circDone[j.Greenhouse-1] = c.now
 		if j.cancelled {
-			c.circHold = c.now // a manual stop pauses circulation for rest_s, so run_now can get the rig
+			c.holdCirc() // a manual stop pauses circulation, so run_now can get the rig
 		}
 	}
 	c.job = nil
@@ -548,24 +548,34 @@ func (c *Controller) runSchedule() {
 
 func isCirc(id string) bool { return strings.HasPrefix(id, protocol.CircJobPrefix) }
 
+// holdCirc makes every greenhouse wait its rest_s from now.
+func (c *Controller) holdCirc() {
+	for i := range c.circDone {
+		c.circDone[i] = c.now
+	}
+}
+
 // runCirculation starts the circulation recipe on the next due greenhouse while idle.
-// A greenhouse is due rest_s after its last run ended; nothing runs within
-// rest_s of boot (no pump start by surprise after power returns) or of a manual stop.
+// A greenhouse is due when it is in its window and its rest_s (its own or the
+// cluster's) has passed since its last run ended, boot, or a manual stop.
 func (c *Controller) runCirculation() {
 	cfg := c.fl.Config
-	if c.job != nil || cfg == nil || !cfg.Circulation.Enabled || cfg.Circulation.Job == nil || !cfg.Circulation.InWindow(c.now) {
+	if c.job != nil || cfg == nil || !cfg.Circulation.Enabled || cfg.Circulation.Job == nil {
 		return
 	}
-	ci, rest := cfg.Circulation, secs(cfg.Circulation.RestS)
+	ci := cfg.Circulation
 	run := secs(ci.Job.PreS + ci.Job.DoseS + ci.Job.FlushS + c.th.TOverheadS)
-	if c.now.Sub(c.circHold) < rest || c.scheduleDueBy(c.now.Add(run)) {
+	if c.scheduleDueBy(c.now.Add(run)) {
 		return
 	}
 	n := len(cfg.Greenhouses)
 	for k := range n {
 		i := (c.circNext + k) % n
 		g := cfg.Greenhouses[i]
-		if !g.Enabled || g.No < 1 || g.No > c.d.Greenhouses || (!c.circDone[g.No-1].IsZero() && c.now.Sub(c.circDone[g.No-1]) < rest) {
+		if !g.Enabled || g.No < 1 || g.No > c.d.Greenhouses {
+			continue
+		}
+		if w, on := ci.For(g.No); !on || !w.InWindow(c.now) || c.now.Sub(c.circDone[g.No-1]) < secs(w.RestS) {
 			continue
 		}
 		j := *ci.Job

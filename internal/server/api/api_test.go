@@ -99,11 +99,23 @@ func TestApplyPatch(t *testing.T) {
 		`{"thresholds":{"t_rise_s":0}}`,
 		`{"floats":{"DI8":1}}`,
 		`{"telemetry":{"running_ms":100,"idle_ms":1000}}`,
+		`{"circulation":{"greenhouses":[{"no":3,"off":true}]}}`, // not in this cluster
+		`{"circulation":{"greenhouses":[{"no":1,"off":true},{"no":1,"rest_s":60}]}}`,
+		`{"circulation":{"greenhouses":[{"no":2,"from_min":1500}]}}`,
+		`{"circulation":{"greenhouses":[{"no":2,"rest_s":-1}]}}`,
 	} {
 		c := base()
 		if _, err := applyPatch(&c, "n", patch(bad)); err == nil {
 			t.Errorf("accepted %s", bad)
 		}
+	}
+
+	cfg = base()
+	if _, err := applyPatch(&cfg, "n", patch(`{"circulation":{"rest_s":60,"greenhouses":[{"no":1,"off":true},{"no":2,"rest_s":1500,"from_min":360,"to_min":960}]}}`)); err != nil {
+		t.Fatal(err)
+	}
+	if g, on := cfg.Circulation.For(2); !on || g.RestS != 1500 || g.FromMin != 360 {
+		t.Fatalf("override not stored: %+v", cfg.Circulation)
 	}
 }
 

@@ -235,6 +235,13 @@
     "circ": {
       "title": "Tuần hoàn",
       "hint": "Khi cụm rảnh: chạy công thức lần lượt cho từng nhà màng đang bật, mỗi nhà xong thì nghỉ rồi tới lượt lại. Lịch châm được ưu tiên. Thiết bị tự chạy, kể cả khi mất mạng.",
+      "perGh": "Từng nhà màng",
+      "perGhHint": "“Riêng”: nhà dùng thời gian nghỉ và khung giờ của nó thay cho của cụm. Các nhà dùng chung một bơm nên thời gian nghỉ thực tế có thể dài hơn số cài.",
+      "mode": {
+        "cluster": "Theo cụm",
+        "custom": "Riêng",
+        "off": "Không tuần hoàn"
+      },
       "enabled": "Bật tuần hoàn",
       "recipe": "Công thức mỗi lượt",
       "run": "chạy {{m}} phút",

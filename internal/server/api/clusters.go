@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -170,8 +171,19 @@ func applyPatch(cfg *protocol.DeviceConfig, name string, p configPatch) (string,
 	}
 	if ci := p.Circulation; ci != nil {
 		inDay := func(m int) bool { return m >= 0 && m < 1440 }
-		if ci.RestS < 0 || ci.RestS > 86400 || !inDay(ci.FromMin) || !inDay(ci.ToMin) || (ci.Enabled && ci.RecipeID <= 0) {
+		okWindow := func(rest, from, to int) bool { return rest >= 0 && rest <= 86400 && inDay(from) && inDay(to) }
+		if !okWindow(ci.RestS, ci.FromMin, ci.ToMin) || (ci.Enabled && ci.RecipeID <= 0) {
 			return "", badReq("circulation: recipe_id required when enabled, 0 ≤ rest_s ≤ 86400, from_min/to_min 0..1439")
+		}
+		seen := map[int]bool{}
+		for _, g := range ci.Greenhouses {
+			if seen[g.No] || !slices.ContainsFunc(cfg.Greenhouses, func(c protocol.GreenhouseCfg) bool { return c.No == g.No }) {
+				return "", badReq("circulation: greenhouse %d is not in this cluster or is listed twice", g.No)
+			}
+			if !okWindow(g.RestS, g.FromMin, g.ToMin) {
+				return "", badReq("circulation: greenhouse %d: 0 ≤ rest_s ≤ 86400, from_min/to_min 0..1439", g.No)
+			}
+			seen[g.No] = true
 		}
 		ci.Job, ci.UTCOffsetS = nil, 0
 		cfg.Circulation = *ci

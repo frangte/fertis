@@ -490,6 +490,28 @@ type CirculationCfg struct {
 	FromMin    int          `json:"from_min"`               // local window start, minutes after midnight
 	ToMin      int          `json:"to_min"`                 // window end (exclusive); from_min == to_min = all day
 	UTCOffsetS int          `json:"utc_offset_s,omitempty"` // set by the server from the farm timezone
+	// Greenhouses overrides rest_s and the window per greenhouse; one entry per no at most.
+	Greenhouses []CircGreenhouse `json:"greenhouses,omitempty"`
+}
+
+// CircGreenhouse: Off skips the greenhouse; otherwise its rest_s and window replace the cluster's.
+type CircGreenhouse struct {
+	No      int  `json:"no"`
+	Off     bool `json:"off,omitempty"`
+	RestS   int  `json:"rest_s"`
+	FromMin int  `json:"from_min"`
+	ToMin   int  `json:"to_min"`
+}
+
+// For returns the settings that apply to greenhouse no, and false if it is excluded.
+func (c CirculationCfg) For(no int) (CirculationCfg, bool) {
+	for _, g := range c.Greenhouses {
+		if g.No == no {
+			c.RestS, c.FromMin, c.ToMin = g.RestS, g.FromMin, g.ToMin
+			return c, !g.Off
+		}
+	}
+	return c, true
 }
 
 // InWindow reports whether t falls in the daily local window (it may wrap midnight).
