@@ -5,7 +5,11 @@ __BOARD_DOMAIN__ {
 	basic_auth {
 		demo __DEMO_HASH__
 	}
-	reverse_proxy 127.0.0.1:7008
+	# Board demos for other device ids (ferti-boarddev@ID) at /ID/, written by scripts/deploy.sh.
+	import /opt/ferti/boards.caddy
+	handle {
+		reverse_proxy 127.0.0.1:7008
+	}
 }
 
 __SIM_DOMAIN__ {
