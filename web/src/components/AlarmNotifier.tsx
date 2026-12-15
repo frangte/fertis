@@ -66,7 +66,7 @@ export function AlarmNotifier() {
   const close = () => setToasts([])
   return (
     <div className="mx-auto max-w-6xl px-4 pt-4 sm:fixed sm:bottom-4 sm:right-4 sm:z-30 sm:w-96 sm:p-0" aria-live="assertive">
-      <div role="alert" className={`rounded-2xl border-l-4 bg-white p-3 shadow-lg ring-1 ring-slate-200 ${alarm.severity === 'critical' ? 'border-l-red-600' : 'border-l-orange-500'}`}>
+      <div role="alert" className={`rounded-2xl border-l-4 p-3 shadow-lg ring-1 ring-slate-900/5 ${alarm.severity === 'critical' ? 'border-l-red-600 bg-red-50' : 'border-l-orange-500 bg-orange-50'}`}>
         <div className="flex items-start gap-2">
           <SeverityBadge severity={alarm.severity} />
           <div className="min-w-0 flex-1">
@@ -77,8 +77,8 @@ export function AlarmNotifier() {
             <Icon name="close" className="h-5 w-5" />
           </button>
         </div>
-        <Link to="/alarms" className="btn-primary mt-2 w-full" onClick={close}>
-          {active.length > 1 ? t('alarms.viewAll', { n: active.length }) : t('alarms.view')}
+        <Link to="/alarms" className={`mt-1 flex min-h-11 items-center justify-end gap-1 font-semibold sm:min-h-9 ${alarm.severity === 'critical' ? 'text-red-700' : 'text-orange-700'}`} onClick={close}>
+          {active.length > 1 ? t('alarms.viewAll', { n: active.length }) : t('alarms.view')} →
         </Link>
       </div>
     </div>

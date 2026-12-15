@@ -17,6 +17,8 @@ const pill: Record<Tone, string> = {
   fault: 'bg-red-600 text-white',
   off: 'bg-zinc-200 text-zinc-700',
 }
+/** Left edge colour of a cluster card: the same language as alarm cards. */
+export const accent: Record<Tone, string> = { run: 'border-l-emerald-500', idle: 'border-l-slate-300', fault: 'border-l-red-600', off: 'border-l-zinc-300' }
 const dot: Record<Tone, string> = { run: 'bg-emerald-500 animate-pulse', idle: 'bg-slate-400', fault: 'bg-white', off: 'bg-zinc-500' }
 
 export function StatusPill({ live }: { live?: LiveState }) {
@@ -36,7 +38,7 @@ export function StatusLine({ live, cluster }: { live?: LiveState; cluster: Clust
   if (k === 'run') {
     const no = activeZone(live!.telemetry?.b8_relays)
     const gh = no ? cluster.greenhouses.find((g) => g.no === no)?.name ?? `#${no}` : null
-    return <p className="font-medium text-emerald-800">{t(`state.${live!.state}`, live!.state)}{gh ? ` · ${gh}` : ''}</p>
+    return <p className="font-medium text-emerald-800">{gh ? `${gh} · ` : ''}{t(`state.${live!.state}`, live!.state)}</p>
   }
   if (live?.mode === 'manual') return <p className="font-medium text-amber-700">{t('status.manual')}</p>
   return null

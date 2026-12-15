@@ -48,13 +48,12 @@ export function ClusterDetail() {
 
       {canWrite && <ClusterControls cluster={cluster} live={live} />}
 
-      <section className={`card ${live?.online ? '' : 'opacity-60'}`}>
-        <h2 className="mb-3 font-semibold">{t('cluster.readings')}</h2>
+      <section className={`space-y-2 ${live?.online ? '' : 'opacity-60'}`} aria-label={t('cluster.readings')}>
         <div className="grid grid-cols-2 gap-2">
           <Reading big label="EC" value={num(tel?.ec)} unit="mS/cm" />
           <Reading big label="pH" value={num(tel?.ph)} />
         </div>
-        <div className="mt-2 grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-3 gap-2">
           <Reading label={t('cluster.pressure')} value={num(tel?.pressure_bar)} unit="bar" />
           <Reading label={t('cluster.pressure2')} value={num(tel?.pressure2_bar)} unit="bar" />
           <Reading label={t('cluster.temp')} value={num(tel?.water_temp_c, 1)} unit="°C" />
@@ -102,8 +101,8 @@ function Collapsible({ title, children }: { title: string; children: ReactNode }
 
 function Reading({ label, value, unit, big }: { label: string; value: string; unit?: string; big?: boolean }) {
   return (
-    <div className="rounded-xl bg-slate-50 p-3">
-      <div className="text-xs text-slate-500">{label}</div>
+    <div className="card p-3">
+      <div className="text-xs font-medium text-slate-500">{label}</div>
       <div className={`font-semibold tabular-nums ${big ? 'text-4xl' : 'text-xl'}`}>{value}{unit && <span className="ml-1 text-sm font-normal text-slate-500">{unit}</span>}</div>
     </div>
   )
