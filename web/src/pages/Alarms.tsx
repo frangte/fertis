@@ -40,11 +40,11 @@ export function Alarms() {
     <div className="space-y-4">
       <h1 className="text-xl font-bold">{t('alarms.title')}</h1>
       <FarmSelect />
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <div role="tablist" className="flex flex-1 gap-1 rounded-xl bg-slate-200/60 p-1 sm:flex-none">
           {(['open', 'closed'] as const).map((k) => (
             <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
-              className={`min-h-9 flex-1 rounded-lg px-4 ${tab === k ? 'bg-white font-semibold shadow-sm' : 'text-slate-600'}`}>{t(`alarms.${k}`)}</button>
+              className={`min-h-9 flex-1 whitespace-nowrap rounded-lg px-3 ${tab === k ? 'bg-white font-semibold shadow-sm' : 'text-slate-600'}`}>{t(`alarms.${k}`)}</button>
           ))}
         </div>
         <select aria-label={t('alarms.severity')} className="input w-auto" value={severity} onChange={(e) => setSeverity(e.target.value)}>
