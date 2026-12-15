@@ -159,6 +159,16 @@ func TestJobStateFromEventsDB(t *testing.T) {
 	if j := e.get(b.ID); j.State != "failed" || j.FaultCode != protocol.ReasonPressureNotIdle || j.StartedAt != nil {
 		t.Fatalf("job_done without step: %+v", j)
 	}
+	if al, _ := e.q.FindOpenAlarm(e.ctx, store.FindOpenAlarmParams{DeviceID: dev, Code: protocol.AlarmJobMissed, JobID: &b.ID}); al.ID == 0 {
+		t.Fatal("no alarm for a job that failed to start")
+	}
+	// Failing mid-run: the device raises its fault alarm, the server adds none.
+	f := e.job(0, fmt.Sprintf("t-jf-%d", tag), now)
+	e.event(dev, protocol.EvJobDone, f.ID, now, protocol.JobDoneData{Result: protocol.JobFailed, FaultCode: protocol.AlarmLowPressure,
+		StartedAt: protocol.TP(now.Add(-time.Minute)), EndedAt: protocol.T(now)})
+	if al, _ := e.q.FindOpenAlarm(e.ctx, store.FindOpenAlarmParams{DeviceID: dev, Code: protocol.AlarmJobMissed, JobID: &f.ID}); al.ID != 0 {
+		t.Fatal("server alarm for a job that failed mid-run")
+	}
 
 	// Missed (injected clock), then a late replayed job_step moves it forward.
 	c := e.job(1, fmt.Sprintf("t-jc-%d", tag), now.Add(-10*time.Minute))
