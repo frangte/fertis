@@ -2,9 +2,10 @@ import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { api } from '../api/client'
-import type { Cluster } from '../api/types'
+import type { Circulation, Cluster } from '../api/types'
 import { CmdOutcome } from './CmdOutcome'
 import { NumberInput } from './NumberInput'
+import { circPlan, toHM } from '../circulation'
 
 // Mirrors protocol.DefaultThresholds (used when the stored config lacks a key).
 const DEFAULTS: Record<string, number> = {
@@ -15,7 +16,6 @@ const DEFAULTS: Record<string, number> = {
 
 type Row = { no: number; name: string; enabled: boolean }
 
-const toHM = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
 const toMin = (s: string) => { const [h, m] = s.split(':').map(Number); return h * 60 + m }
 
 /** Circulation rest + daily window as form strings; from_min == to_min on the wire = all day. */
@@ -48,17 +48,19 @@ export function ConfigEditor({ cluster }: { cluster: Cluster }) {
   const setGh = (i: number, p: Partial<GhCirc>) => setGhCirc(ghCirc.map((g, j) => (j === i ? { ...g, ...p } : g)))
   const recipes = useQuery({ queryKey: ['recipes', cluster.farm_id], queryFn: () => api.recipes(cluster.farm_id) })
 
+  const circWire: Circulation = {
+    enabled: circ.enabled, recipe_id: circ.recipe ? Number(circ.recipe) : undefined, ...winTo(circ),
+    greenhouses: ghCirc.filter((g) => g.mode !== 'cluster').map((g) =>
+      g.mode === 'off' ? { no: g.no, off: true, rest_s: 0, from_min: 0, to_min: 0 } : { no: g.no, ...winTo(g) }),
+  }
+  const perDay = new Map(circPlan(circWire, ghs, recipes.data?.items.find((r) => r.id === Number(circ.recipe))).map((r) => [r.no, r.perDay]))
   const m = useMutation({
     mutationFn: () => api.patchConfig(cluster.id, {
       name: name.trim(),
       greenhouses: ghs.map((g) => ({ ...g, name: g.name.trim() })),
       dosing_pairs: pairs.map((p) => ({ ...p, name: p.name.trim() })),
       thresholds: Object.fromEntries(Object.entries(th).map(([k, v]) => [k, Number(v)])),
-      circulation: {
-        enabled: circ.enabled, recipe_id: circ.recipe ? Number(circ.recipe) : undefined, ...winTo(circ),
-        greenhouses: ghCirc.filter((g) => g.mode !== 'cluster').map((g) =>
-          g.mode === 'off' ? { no: g.no, off: true, rest_s: 0, from_min: 0, to_min: 0 } : { no: g.no, ...winTo(g) }),
-      },
+      circulation: circWire,
     }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['cluster', cluster.id] })
@@ -116,6 +118,9 @@ export function ConfigEditor({ cluster }: { cluster: Cluster }) {
                   </select>
                 </div>
                 {g.mode === 'custom' && <WindowFields id={`circ-gh-${g.no}`} value={g} onChange={(w) => setGh(i, w)} />}
+                {circ.enabled && (perDay.get(g.no) ?? 0) > 0 && (
+                  <p className="pb-2.5 text-sm font-semibold text-emerald-800">{t('schedule.circ.perDay', { n: perDay.get(g.no) })}</p>
+                )}
               </div>
             )
           })}

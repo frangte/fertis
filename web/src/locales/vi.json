@@ -325,7 +325,15 @@
     "warnings": "Cảnh báo lịch",
     "overlap": "{{who}}: trùng giờ {{at}}{{detail}}",
     "shiftedShort": "dời từ {{from}}",
-    "everyDay": "Hằng ngày"
+    "everyDay": "Hằng ngày",
+    "onceHint": "Lịch này chạy 1 lần mỗi ngày đã chọn, đúng giờ bắt đầu. Muốn phun lặp lại nhiều lần trong ngày (vd phun rồi nghỉ 25 phút, từ 06:00 đến 16:00), dùng Tuần hoàn của cụm.",
+    "circ": {
+      "title": "Tuần hoàn: phun lặp lại trong ngày",
+      "none": "Chưa cụm nào bật tuần hoàn. Muốn phun lặp lại nhiều lần trong ngày, mở cụm → Cấu hình cụm → Tuần hoàn.",
+      "rest": "nghỉ {{m}} phút",
+      "perDay": "≈ {{n}} lần/ngày",
+      "open": "Mở Tuần hoàn của cụm →"
+    }
   },
   "recipes": {
     "title": "Công thức",

@@ -1,6 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
 import { api } from '../api/client'
 import type { Cluster, Recipe, Schedule } from '../api/types'
 import { FarmSelect, useFarm } from '../components/FarmSelect'
@@ -11,6 +12,7 @@ import { JobStateBadge } from '../components/Badge'
 import { dayHm, errorText, hm } from '../format'
 import { warningText } from '../scheduleWarnings'
 import { useSubscription } from '../live/ws'
+import { circPlan, toHM } from '../circulation'
 
 const DAYS = [1, 2, 3, 4, 5, 6, 7]
 const hhmm = (s: string) => s.slice(0, 5) // server may send HH:MM:SS
@@ -76,10 +78,49 @@ export function SchedulePage() {
         </ul>
       </section>
 
+      {ov.isSuccess && clusters.length > 0 && <CirculationSection clusters={clusters} recipeById={recipeById} />}
+
       {fid && <PreviewSection farmId={fid} clusters={clusters} recipeById={recipeById} />}
 
       <ScheduleDialog schedule={editing} clusters={clusters} recipes={recipes.data?.items ?? []} onClose={() => setEditing(null)} />
     </div>
+  )
+}
+
+/** Device-side repeat runs (cluster config), so the farm sees how often each greenhouse is watered and when. */
+function CirculationSection({ clusters, recipeById }: { clusters: Cluster[]; recipeById: Map<number, Recipe> }) {
+  const { t } = useTranslation()
+  const on = clusters.filter((c) => c.config?.circulation?.enabled)
+  return (
+    <section className="card space-y-3">
+      <h2 className="font-semibold">{t('schedule.circ.title')}</h2>
+      {!on.length && <p className="text-sm text-slate-500">{t('schedule.circ.none')}</p>}
+      {on.map((c) => {
+        const ci = c.config!.circulation!
+        const recipe = ci.recipe_id ? recipeById.get(ci.recipe_id) : undefined
+        return (
+          <div key={c.id} className="space-y-1">
+            <div className="flex items-center gap-2">
+              <span className="font-medium">{c.name} · {recipe?.name ?? `#${ci.recipe_id}`}</span>
+              <Link className="ml-auto text-sm font-medium text-emerald-700" to={`/clusters/${c.id}#config`}>{t('common.edit')}</Link>
+            </div>
+            <ul className="divide-y divide-slate-100 text-sm">
+              {circPlan(ci, c.greenhouses, recipe).map((r) => (
+                <li key={r.no} className="flex flex-wrap gap-x-3 py-1.5">
+                  <span className="w-28 shrink-0">{c.greenhouses.find((g) => g.no === r.no)?.name}</span>
+                  {r.off ? <span className="text-slate-500">{t('config.circ.mode.off')}</span> : (
+                    <span className="tabular-nums">
+                      {r.from === r.to ? t('config.circ.allDay') : `${toHM(r.from)}–${toHM(r.to)}`} · {t('schedule.circ.rest', { m: +(r.restS / 60).toFixed(1) })}
+                      {r.perDay > 0 && <> · <strong>{t('schedule.circ.perDay', { n: r.perDay })}</strong></>}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )
+      })}
+    </section>
   )
 }
 
@@ -197,6 +238,9 @@ function ScheduleDialog({ schedule, clusters, recipes, onClose }: { schedule: Sc
               <input id="s-t" className="input" type="time" required value={d.start_time} onChange={(e) => setD({ ...d, start_time: e.target.value })} />
             </div>
           </div>
+          <p className="text-xs text-slate-500">
+            {t('schedule.onceHint')} {cluster && <Link className="font-medium text-emerald-700" to={`/clusters/${cluster.id}#config`}>{t('schedule.circ.open')}</Link>}
+          </p>
           <fieldset>
             <legend className="label">{t('schedule.days')}</legend>
             <div className="flex flex-wrap gap-1">
