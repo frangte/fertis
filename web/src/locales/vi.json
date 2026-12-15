@@ -49,9 +49,10 @@
     "edit": "Sửa trang trại",
     "name": "Tên trang trại",
     "address": "Địa chỉ",
-    "empty": "Chưa có trang trại nào. Hãy tạo trang trại đầu tiên.",
+    "empty": "Chưa có trang trại nào. Tạo trang trại ở mục Quản trị.",
     "emptyMember": "Tài khoản của bạn chưa thuộc trang trại nào. Liên hệ quản trị Ferti.",
-    "adminAccount": "Tài khoản admin của trang trại"
+    "adminAccount": "Tài khoản admin của trang trại",
+    "title": "Trang trại"
   },
   "overview": {
     "clusters": "Các cụm",

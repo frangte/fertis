@@ -1,9 +1,9 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { api } from '../api/client'
-import type { Farm, Label, OverviewCluster } from '../api/types'
+import type { Label, OverviewCluster } from '../api/types'
 import { useLive } from '../live/store'
 import { useSubscription } from '../live/ws'
 import { useClusterSeries, useSeedLive } from '../live/hooks'
@@ -17,27 +17,17 @@ import { num } from '../format'
 
 export function Overview() {
   const { t } = useTranslation()
-  const { farms, list, farm, setFarmId } = useFarm()
-  const [farmDialog, setFarmDialog] = useState<'create' | 'edit' | null>(null)
+  const { farms, list, farm } = useFarm()
   const { isSuper, canWrite } = useMe()
 
   useSubscription(farm ? { farm_id: farm.id } : null)
 
   return (
     <div className="space-y-6">
-      {(list.length > 1 || isSuper) && (
-        <div className="flex flex-wrap items-end gap-2">
-          <FarmSelect />
-          {isSuper && farm && <button className="btn-ghost" onClick={() => setFarmDialog('edit')}>{t('farm.edit')}</button>}
-          {isSuper && <button className="btn-ghost" onClick={() => setFarmDialog('create')}>+ {t('farm.create')}</button>}
-        </div>
-      )}
+      <FarmSelect />
 
       {farms.isSuccess && list.length === 0 && <p className="card text-slate-500">{t(isSuper ? 'farm.empty' : 'farm.emptyMember')}</p>}
       {farm && <ClusterGrid farmId={farm.id} canWrite={canWrite} />}
-
-      <FarmDialog mode={farmDialog} farm={farmDialog === 'edit' ? farm : undefined}
-        onClose={() => setFarmDialog(null)} onSaved={(f) => setFarmId(f.id)} />
     </div>
   )
 }
@@ -144,71 +134,5 @@ function Metric(props: { label: string; unit?: string; value: string; points: Re
       <div className="text-2xl font-semibold tabular-nums">{props.value}<span className="ml-1 text-xs font-normal text-slate-400">{props.unit}</span></div>
       <Sparkline points={props.points} field={props.field} color={props.color} />
     </div>
-  )
-}
-
-function FarmDialog({ mode, farm, onClose, onSaved }: { mode: 'create' | 'edit' | null; farm?: Farm; onClose: () => void; onSaved: (f: Farm) => void }) {
-  const { t } = useTranslation()
-  const qc = useQueryClient()
-  const [name, setName] = useState('')
-  const [address, setAddress] = useState('')
-  const [username, setUsername] = useState('')
-  const [password, setPassword] = useState('')
-
-  useEffect(() => {
-    if (!mode) return
-    setName(farm?.name ?? '')
-    setAddress(farm?.address ?? '')
-    setUsername('')
-    setPassword('')
-  }, [mode, farm])
-
-  const m = useMutation({
-    mutationFn: () => {
-      const body = { name: name.trim(), address: address.trim() }
-      return farm ? api.updateFarm(farm.id, body) : api.createFarm({ ...body, admin: { username: username.trim(), password } })
-    },
-    onSuccess: (f) => {
-      // Put the farm in the cache before selecting it, or the stale list would reset the selection.
-      qc.setQueryData<{ items: Farm[] }>(['farms'], (old) => ({ items: [...(old?.items ?? []).filter((x) => x.id !== f.id), f] }))
-      qc.invalidateQueries({ queryKey: ['farms'] })
-      qc.invalidateQueries({ queryKey: ['overview', f.id] })
-      onSaved(f)
-      onClose()
-    },
-  })
-  const submit = (e: FormEvent) => { e.preventDefault(); m.mutate() }
-
-  return (
-    <Dialog open={!!mode} onClose={onClose} title={t(mode === 'edit' ? 'farm.edit' : 'farm.create')}>
-      <form onSubmit={submit} className="space-y-3">
-        <div>
-          <label className="label" htmlFor="fn">{t('farm.name')}</label>
-          <input id="fn" className="input" required value={name} onChange={(e) => setName(e.target.value)} />
-        </div>
-        <div>
-          <label className="label" htmlFor="fa">{t('farm.address')}</label>
-          <input id="fa" className="input" value={address} onChange={(e) => setAddress(e.target.value)} />
-        </div>
-        {!farm && (
-          <fieldset className="space-y-3 rounded-lg border border-slate-200 p-3">
-            <legend className="px-1 text-sm font-medium">{t('farm.adminAccount')}</legend>
-            <div>
-              <label className="label" htmlFor="fu">{t('login.username')}</label>
-              <input id="fu" className="input" required minLength={3} maxLength={64} autoComplete="off" value={username} onChange={(e) => setUsername(e.target.value)} />
-            </div>
-            <div>
-              <label className="label" htmlFor="fp">{t('login.password')}</label>
-              <input id="fp" className="input" type="password" required minLength={8} maxLength={72} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-            </div>
-          </fieldset>
-        )}
-        {m.isError && <p role="alert" className="text-sm text-red-600">{t('common.error', { msg: m.error.message })}</p>}
-        <div className="flex justify-end gap-2 pt-2">
-          <button type="button" className="btn-ghost" onClick={onClose}>{t('common.cancel')}</button>
-          <button className="btn-primary" disabled={m.isPending}>{t('common.save')}</button>
-        </div>
-      </form>
-    </Dialog>
   )
 }
