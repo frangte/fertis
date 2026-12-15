@@ -41,9 +41,17 @@ func (s *Scheduler) HandleEvent(ctx context.Context, deviceID string, ev protoco
 		if d.StartedAt != nil {
 			started = &d.StartedAt.Time
 		}
-		_, err := s.Q.JobDone(ctx, store.JobDoneParams{State: string(d.Result), EndedAt: ended, FaultCode: d.FaultCode,
+		j, err := s.Q.JobDone(ctx, store.JobDoneParams{State: string(d.Result), EndedAt: ended, FaultCode: d.FaultCode,
 			StartedAt: started, JobID: ev.JobID, DeviceID: deviceID})
 		s.after(ctx, ev.JobID, err)
+		// Failing mid-run comes with the device's own fault alarm; failing to start
+		// (busy past the grace, manual mode, greenhouse off…) has none, so raise one.
+		if err == nil && d.Result == protocol.JobFailed && started == nil {
+			if _, _, err := s.Alerts.Raise(ctx, alert.Alert{ClusterID: &j.ClusterID, DeviceID: deviceID, JobID: j.ID,
+				Code: protocol.AlarmJobMissed, Source: "server", Message: "job did not start: " + d.FaultCode}); err != nil {
+				s.Log.Error("raise job_missed", "job", j.ID, "err", err)
+			}
+		}
 	case protocol.EvBoot:
 		var d protocol.BootData
 		if json.Unmarshal(ev.Data, &d) != nil || d.InterruptedJobID == "" {

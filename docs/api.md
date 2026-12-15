@@ -85,7 +85,7 @@ type TelemetryPoint = { ts: string; seq: number|null /* null for bucketed */; pr
 | PATCH/DELETE | `/labels/{id}` | admin; `{name}` | `Label` / `204` (its clusters lose the label) |
 | PATCH | `/clusters/{id}/label` | admin; `{label_id: number|null}` (a label of the cluster's farm) | `{id, label_id}` — no config bump, the device never sees labels |
 | GET | `/clusters/{id}` | – | `{cluster: Cluster, live: LiveState}` |
-| PATCH | `/clusters/{id}/config` | `{name?, greenhouses?: {no,name,enabled}[], dosing_pairs?: {no,name,enabled}[], thresholds?: Partial<Thresholds>, floats?, telemetry?, circulation?: {enabled, recipe_id, rest_s, from_min, to_min}}` | `CommandResult` (bumps config_version, sends set_config) |
+| PATCH | `/clusters/{id}/config` | `{name?, greenhouses?: {no,name,enabled}[], dosing_pairs?: {no,name,enabled}[], thresholds?: Partial<Thresholds>, floats?, telemetry?, circulation?: {enabled, recipe_id, rest_s, from_min, to_min, greenhouses?: {no, off?, rest_s, from_min, to_min}[]}}` | `CommandResult` (bumps config_version, sends set_config) |
 | POST | `/clusters/{id}/run-now` | `{greenhouse_no, recipe_id}` | `CommandResult` with `job_id` (the job row is created as `manual`) |
 | POST | `/clusters/{id}/stop` | – | `CommandResult` |
 | POST | `/clusters/{id}/reset-fault` | – | `CommandResult` |

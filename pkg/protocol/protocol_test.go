@@ -136,3 +136,17 @@ func TestCirculationWindow(t *testing.T) {
 		}
 	}
 }
+
+func TestCirculationFor(t *testing.T) {
+	c := CirculationCfg{RestS: 60, FromMin: 360, ToMin: 960, UTCOffsetS: 7 * 3600, Greenhouses: []CircGreenhouse{
+		{No: 2, Off: true}, {No: 3, RestS: 1500, FromMin: 420, ToMin: 900}}}
+	if g, ok := c.For(1); !ok || g.RestS != 60 || g.FromMin != 360 || g.ToMin != 960 {
+		t.Errorf("default: %+v %v", g, ok)
+	}
+	if _, ok := c.For(2); ok {
+		t.Error("off greenhouse included")
+	}
+	if g, ok := c.For(3); !ok || g.RestS != 1500 || g.FromMin != 420 || g.ToMin != 900 || g.UTCOffsetS != 7*3600 {
+		t.Errorf("override: %+v %v", g, ok)
+	}
+}

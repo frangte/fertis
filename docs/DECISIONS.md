@@ -142,5 +142,6 @@ One line each: decision — reason. Spec = docs/SPEC.md. Agents report theirs; t
 - Each run is a recipe (pre, dose, flush). The server copies the recipe into `circulation.job` on every `set_config`. A recipe edit bumps the `config_version` of clusters that use it (the device's next status re-sends). A recipe used by a circulation cannot be deleted (409).
 - "Connected" greenhouse = enabled in the cluster config. Rotation: each greenhouse rests `rest_s` after its own run.
 - Scheduled jobs go first (the farm pump limit is gone, see 00004).
-- Nothing starts within `rest_s` of boot (no surprise pump start after power returns) or of a manual stop (so run-now can get the rig). Run-now during a circulation run gets `busy`: stop first.
+- No greenhouse starts within its `rest_s` of boot (no surprise pump start after power returns) or of a manual stop (so run-now can get the rig). Run-now during a circulation run gets `busy`: stop first.
 - The window is in local time, with `utc_offset_s` from the farm timezone at send time. A DST change applies at the next `set_config`.
+- Per greenhouse (2026-12-15): `circulation.greenhouses[]` can exclude a greenhouse (`off`) without disabling it, or give it its own `rest_s` and window. The recipe stays per cluster. A device that ignores the field runs every enabled greenhouse on the cluster values.
