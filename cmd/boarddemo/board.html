@@ -77,7 +77,7 @@ let busy = false, dirty = false
 async function send() {
   if (busy) { dirty = true; return }
   busy = true
-  try { show(await (await fetch('/api/state', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(s) })).json()) }
+  try { show(await (await fetch('api/state', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(s) })).json()) }
   catch { show(null) }
   busy = false
   if (dirty) { dirty = false; send() }
@@ -124,7 +124,7 @@ function sliders(id, defs) {
 }
 
 async function main() {
-  const v = await (await fetch('/api/state')).json()
+  const v = await (await fetch('api/state')).json()
   s = v.board
   show(v)
   bits('b8', 'b8', 'R', B8, [6])
@@ -135,7 +135,7 @@ async function main() {
   const links = document.getElementById('links')
   toggle(links, 'Đầu dò EC/pH', 'mất = không có số EC/pH', () => s.probe, (v) => { s.probe = v })
   toggle(links, 'Board E8', 'địa chỉ Modbus 1', () => s.e8_link, (v) => { s.e8_link = v })
-  setInterval(() => fetch('/api/state').then((r) => r.json()).then(show, () => show(null)), 1000)
+  setInterval(() => fetch('api/state').then((r) => r.json()).then(show, () => show(null)), 1000)
 }
 main()
 </script>

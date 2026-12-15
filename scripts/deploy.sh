@@ -9,8 +9,11 @@
 # pages at $BOARD_DOMAIN / $SIM_DOMAIN behind login demo / DEMO_PASS. Register the devices
 # in the web app first; until then they retry. SIM_IDS adds simulators for devices registered
 # under other ids (ferti-simdev@ID); they stay enabled and are restarted by later deploys.
+# BOARD_IDS does the same with board demos (ferti-boarddev@ID, page at $BOARD_DOMAIN/ID/).
+# One id runs one way: naming it in one list stops it in the other.
 #   scripts/deploy.sh                      # HOST=sinbad DOMAIN=smartfarm.tinymap.live SIMS=3
 #   SIM_IDS="KINCONY-B8" scripts/deploy.sh # also simulate device KINCONY-B8
+#   BOARD_IDS="KINCONY-B8" scripts/deploy.sh # or run it as a hand-driven board demo
 set -euo pipefail
 HOST=${HOST:-sinbad}
 DOMAIN=${DOMAIN:-smartfarm.tinymap.live}
@@ -18,7 +21,8 @@ BOARD_DOMAIN=${BOARD_DOMAIN:-board.tinymap.live}
 SIM_DOMAIN=${SIM_DOMAIN:-sim.tinymap.live}
 SIMS=${SIMS:-3}
 SIM_IDS=${SIM_IDS:-}
-[[ "$SIM_IDS" =~ ^[A-Za-z0-9_\ -]*$ ]] || { echo "SIM_IDS: device ids are letters, digits, _ and -" >&2; exit 1; }
+BOARD_IDS=${BOARD_IDS:-}
+[[ "$SIM_IDS $BOARD_IDS" =~ ^[A-Za-z0-9_\ -]*$ ]] || { echo "SIM_IDS/BOARD_IDS: device ids are letters, digits, _ and -" >&2; exit 1; }
 DIR=/opt/ferti
 cd "$(dirname "$0")/.."
 
@@ -32,12 +36,12 @@ echo "==> copy to $HOST:$DIR"
 ssh "$HOST" "mkdir -p $DIR/web && chmod 755 $DIR"
 for c in server boarddemo simdevice; do rsync -az "bin/$c-linux-amd64" "$HOST:$DIR/$c.new"; done
 rsync -az --delete web/dist/ "$HOST:$DIR/web/"
-rsync -az deploy/ferti.service deploy/ferti-board.service deploy/ferti-sim@.service deploy/ferti-simdev@.service "$HOST:/etc/systemd/system/"
+rsync -az deploy/ferti.service deploy/ferti-board.service deploy/ferti-sim@.service deploy/ferti-simdev@.service deploy/ferti-boarddev@.service "$HOST:/etc/systemd/system/"
 sed "s/__DOMAIN__/$DOMAIN/" deploy/ferti.caddy | ssh "$HOST" "cat > /etc/caddy/sites/ferti.caddy"
 sed "s/__BOARD_DOMAIN__/$BOARD_DOMAIN/; s/__SIM_DOMAIN__/$SIM_DOMAIN/" deploy/ferti-demo.caddy | ssh "$HOST" "cat > $DIR/ferti-demo.caddy"
 
 echo "==> install and start on $HOST"
-ssh "$HOST" "DOMAIN=$DOMAIN DIR=$DIR SIMS=$SIMS SIM_IDS='$SIM_IDS' bash -s" <<'EOF'
+ssh "$HOST" "DOMAIN=$DOMAIN DIR=$DIR SIMS=$SIMS SIM_IDS='$SIM_IDS' BOARD_IDS='$BOARD_IDS' bash -s" <<'EOF'
 set -euo pipefail
 cd "$DIR"
 pgq() { sudo -u postgres psql -v ON_ERROR_STOP=1 -Atq "$@"; }
@@ -133,10 +137,27 @@ fi
 pgq -d ferti -c "select 1 from users where role = 'superadmin'" | grep -q 1 ||
   printf '%s\n' "$ADMIN_PASS" | ./server setuser -username admin
 
+# One device id runs one way: a board demo stops its simulator and vice versa.
+for id in $BOARD_IDS; do systemctl disable --now --quiet "ferti-simdev@$id" 2>/dev/null || true; done
+for id in $SIM_IDS; do systemctl disable --now --quiet "ferti-boarddev@$id" 2>/dev/null || true; rm -f "boards/$id.env"; done
 sims=$(seq -f 'ferti-sim@%g' 1 "$SIMS")
 # Named simulators: the ones already running (so they get the new binary) plus SIM_IDS.
 sims="$sims $(systemctl list-units --plain --no-legend 'ferti-simdev@*' | awk '{print $1}')"
 for id in $SIM_IDS; do sims="$sims ferti-simdev@$id"; done
+# Board demos for other ids: a stable port each in boards/ID.env, a page at BOARD_DOMAIN/ID/.
+mkdir -p boards
+for id in $BOARD_IDS; do
+  [ -f "boards/$id.env" ] && continue
+  last=$( (sed -n 's/^PORT=//p' boards/*.env 2>/dev/null || true) | sort -n | tail -1)
+  echo "PORT=$(( ${last:-7008} + 1 ))" > "boards/$id.env"
+done
+echo "# board demos for other device ids, written by scripts/deploy.sh" > boards.caddy
+for f in boards/*.env; do
+  [ -e "$f" ] || continue
+  id=$(basename "$f" .env); port=$(sed -n 's/^PORT=//p' "$f")
+  printf 'redir /%s /%s/\nhandle_path /%s/* {\n\treverse_proxy 127.0.0.1:%s\n}\n' "$id" "$id" "$id" "$port" >> boards.caddy
+  sims="$sims ferti-boarddev@$id"
+done
 systemctl enable --quiet ferti-board $sims
 systemctl restart ferti-board $sims
 

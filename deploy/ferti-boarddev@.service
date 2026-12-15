@@ -1,0 +1,22 @@
+# Installed by scripts/deploy.sh: the board demo for a device registered under any id,
+# e.g. ferti-boarddev@KINCONY-B8 (BOARD_IDS="KINCONY-B8" make deploy). Its port is in
+# /opt/ferti/boards/ID.env; Caddy serves its page at BOARD_DOMAIN/ID/ behind the demo login.
+[Unit]
+Description=Ferti board demo %i
+After=ferti.service emqx.service
+
+[Service]
+User=ferti
+EnvironmentFile=/opt/ferti/.env
+EnvironmentFile=/opt/ferti/boards/%i.env
+ExecStart=/opt/ferti/boarddemo -id %i -port ${PORT} -api http://127.0.0.1:8180 -broker tcp://127.0.0.1:1883
+Restart=always
+RestartSec=3
+MemoryMax=64M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
