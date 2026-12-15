@@ -53,7 +53,7 @@
     "deleteConfirm": "Delete account {{name}}?"
   },
   "farm": {
-    "emptyMember": "Your account does not belong to a farm yet. Contact the Ferti admin.",
+    "emptyMember": "Your account does not belong to a farm yet. Contact your supplier.",
     "adminAccount": "Farm admin account",
     "title": "Farms",
     "empty": "No farms yet. Create one under Admin."
@@ -138,6 +138,6 @@
     "previewEmpty": "Nothing runs in the next 48 hours."
   },
   "overview": {
-    "noClusters": "This farm has no clusters yet. A superadmin registers devices under Admin → Devices."
+    "noClusters": "This farm has no greenhouse clusters yet. Contact your supplier to install them."
   }
 }
