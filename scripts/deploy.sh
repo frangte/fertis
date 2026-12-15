@@ -7,14 +7,18 @@
 # installs EMQX, writes $DIR/.env with random secrets, creates superadmin "admin".
 # Also runs the board demo (board-001) and $SIMS simulators (sim-001..) on the host, their
 # pages at $BOARD_DOMAIN / $SIM_DOMAIN behind login demo / DEMO_PASS. Register the devices
-# in the web app first; until then they retry.
+# in the web app first; until then they retry. SIM_IDS adds simulators for devices registered
+# under other ids (ferti-simdev@ID); they stay enabled and are restarted by later deploys.
 #   scripts/deploy.sh                      # HOST=sinbad DOMAIN=smartfarm.tinymap.live SIMS=3
+#   SIM_IDS="KINCONY-B8" scripts/deploy.sh # also simulate device KINCONY-B8
 set -euo pipefail
 HOST=${HOST:-sinbad}
 DOMAIN=${DOMAIN:-smartfarm.tinymap.live}
 BOARD_DOMAIN=${BOARD_DOMAIN:-board.tinymap.live}
 SIM_DOMAIN=${SIM_DOMAIN:-sim.tinymap.live}
 SIMS=${SIMS:-3}
+SIM_IDS=${SIM_IDS:-}
+[[ "$SIM_IDS" =~ ^[A-Za-z0-9_\ -]*$ ]] || { echo "SIM_IDS: device ids are letters, digits, _ and -" >&2; exit 1; }
 DIR=/opt/ferti
 cd "$(dirname "$0")/.."
 
@@ -28,12 +32,12 @@ echo "==> copy to $HOST:$DIR"
 ssh "$HOST" "mkdir -p $DIR/web && chmod 755 $DIR"
 for c in server boarddemo simdevice; do rsync -az "bin/$c-linux-amd64" "$HOST:$DIR/$c.new"; done
 rsync -az --delete web/dist/ "$HOST:$DIR/web/"
-rsync -az deploy/ferti.service deploy/ferti-board.service deploy/ferti-sim@.service "$HOST:/etc/systemd/system/"
+rsync -az deploy/ferti.service deploy/ferti-board.service deploy/ferti-sim@.service deploy/ferti-simdev@.service "$HOST:/etc/systemd/system/"
 sed "s/__DOMAIN__/$DOMAIN/" deploy/ferti.caddy | ssh "$HOST" "cat > /etc/caddy/sites/ferti.caddy"
 sed "s/__BOARD_DOMAIN__/$BOARD_DOMAIN/; s/__SIM_DOMAIN__/$SIM_DOMAIN/" deploy/ferti-demo.caddy | ssh "$HOST" "cat > $DIR/ferti-demo.caddy"
 
 echo "==> install and start on $HOST"
-ssh "$HOST" "DOMAIN=$DOMAIN DIR=$DIR SIMS=$SIMS bash -s" <<'EOF'
+ssh "$HOST" "DOMAIN=$DOMAIN DIR=$DIR SIMS=$SIMS SIM_IDS='$SIM_IDS' bash -s" <<'EOF'
 set -euo pipefail
 cd "$DIR"
 pgq() { sudo -u postgres psql -v ON_ERROR_STOP=1 -Atq "$@"; }
@@ -130,6 +134,9 @@ pgq -d ferti -c "select 1 from users where role = 'superadmin'" | grep -q 1 ||
   printf '%s\n' "$ADMIN_PASS" | ./server setuser -username admin
 
 sims=$(seq -f 'ferti-sim@%g' 1 "$SIMS")
+# Named simulators: the ones already running (so they get the new binary) plus SIM_IDS.
+sims="$sims $(systemctl list-units --plain --no-legend 'ferti-simdev@*' | awk '{print $1}')"
+for id in $SIM_IDS; do sims="$sims ferti-simdev@$id"; done
 systemctl enable --quiet ferti-board $sims
 systemctl restart ferti-board $sims
 

@@ -1,0 +1,23 @@
+# Installed by scripts/deploy.sh: a simulator for a device registered under any id,
+# e.g. ferti-simdev@KINCONY-B8 runs device KINCONY-B8 (SIM_IDS="KINCONY-B8" make deploy).
+# It joins the 3D hub on 127.0.0.1:7007 like ferti-sim@N.
+[Unit]
+Description=Ferti simulator %i
+After=ferti.service emqx.service
+
+[Service]
+User=ferti
+EnvironmentFile=/opt/ferti/.env
+Environment=ADMIN_USER=admin
+ExecStart=/opt/ferti/simdevice -id %i -api http://127.0.0.1:8180 -broker tcp://127.0.0.1:1883 -data /var/lib/ferti-sim
+StateDirectory=ferti-sim
+Restart=always
+RestartSec=3
+MemoryMax=128M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
