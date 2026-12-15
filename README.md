@@ -10,7 +10,7 @@ Requires Docker with Compose, Go ≥ 1.22 and `make`. Node is not needed for the
 make up            # emqx + timescaledb + server + web (copies .env.example → .env; first build takes a few minutes)
 make superadmin    # superadmin ADMIN_USER/ADMIN_PASS from .env into the users table (also resets its password)
 make seed          # sample farm "Trang trại mẫu" + 3 recipes + product "Ferti Doser B8+E8 v3"
-open http://localhost:5173          # login admin / admin123 → "Thiết bị" → register sim-001..003 into "Trang trại mẫu"
+open http://localhost:5173          # login admin / admin123 → "Quản trị" → "Thiết bị" → register sim-001..003 into "Trang trại mẫu"
 make sims N=3      # simulators sim-001..003 (unregistered ids are refused at hello); 3D hub UI at http://127.0.0.1:7007
 scripts/e2e.sh     # optional: acceptance test of every criterion (~6 min, uses its own sims on :7077)
 ```
@@ -20,7 +20,7 @@ In the 3D UI, click any label to override a value or inject a fault, or run a pr
 
 ### Board-only demo (simpler)
 
-To show just the controller board without the full irrigation rig: register `board-001` on "Thiết bị", run `make board`, and open http://127.0.0.1:7008 next to that cluster's page in the management UI. Every relay, DI, and sensor slider on the board page is sent as real telemetry (board → EMQX → server → WS), so the cluster page updates live. The board runs no jobs, so it refuses **Chạy ngay**.
+To show just the controller board without the full irrigation rig: register `board-001` under "Quản trị" → "Thiết bị", run `make board`, and open http://127.0.0.1:7008 next to that cluster's page in the management UI. Every relay, DI, and sensor slider on the board page is sent as real telemetry (board → EMQX → server → WS), so the cluster page updates live. The board runs no jobs, so it refuses **Chạy ngay**.
 
 `docker compose` (the plugin) works too: `make up COMPOSE="docker compose"`.
 

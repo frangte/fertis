@@ -15,7 +15,6 @@ import { JobDetail, Jobs } from './pages/Jobs'
 import { Alarms } from './pages/Alarms'
 import { Admin } from './pages/Admin'
 import { Products } from './pages/Products'
-import { Devices } from './pages/Devices'
 import { meQuery } from './components/useMe'
 
 const queryClient = new QueryClient({
@@ -48,7 +47,7 @@ const router = createBrowserRouter([
       { path: '/alarms', element: <Alarms /> },
       { path: '/admin', element: <Admin /> },
       { path: '/products', element: <Products /> },
-      { path: '/devices', element: <Devices /> },
+      { path: '/devices', element: <Navigate to="/admin" replace /> },
       { path: '*', element: <Navigate to="/" replace /> },
     ],
   },

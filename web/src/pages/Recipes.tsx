@@ -29,11 +29,11 @@ export function Recipes() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end gap-2">
-        <FarmSelect />
-        <h1 className="sr-only">{t('recipes.title')}</h1>
+      <div className="flex items-center gap-2">
+        <h1 className="text-xl font-bold">{t('recipes.title')}</h1>
         {canWrite && <button className="btn-primary ml-auto" disabled={!farm} onClick={() => setEditing('new')}>+ {t('recipes.add')}</button>}
       </div>
+      <FarmSelect />
       {del.isError && (
         <p role="alert" className="text-sm text-red-600">
           {del.error instanceof ApiError && del.error.status === 409 ? t('recipes.inUse') : errorText(t, del.error)}
@@ -45,18 +45,18 @@ export function Recipes() {
         {q.data?.items.map((r) => (
           <div key={r.id} className="card space-y-2">
             <div className="flex items-start justify-between gap-2">
-              <h2 className="font-semibold">{r.name}</h2>
-              <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-800">{t('io.pair', { n: r.dosing_pair })}</span>
+              <h2 className="text-lg font-semibold leading-snug">{r.name}</h2>
+              <span className="pill bg-emerald-50 text-emerald-800">{t('io.pair', { n: r.dosing_pair })}</span>
             </div>
-            <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-sm">
+            <dl className="grid grid-cols-2 gap-x-3 gap-y-1">
               <dt className="text-slate-500">{t('recipes.duration')}</dt><dd className="tabular-nums">{r.pre_s} / {r.dose_s} / {r.flush_s} s</dd>
               <dt className="text-slate-500">{t('recipes.ec')}</dt><dd className="tabular-nums">{range(r.ec_min, r.ec_max)}</dd>
               <dt className="text-slate-500">{t('recipes.ph')}</dt><dd className="tabular-nums">{range(r.ph_min, r.ph_max)}</dd>
               <dt className="text-slate-500">{t('recipes.stopOnEc')}</dt><dd>{t(r.stop_on_ec ? 'common.yes' : 'common.no')}</dd>
             </dl>
-            {canWrite && <div className="flex gap-2 pt-1">
-              <button className="btn-ghost py-1" onClick={() => setEditing(r)}>{t('common.edit')}</button>
-              <button className="btn-ghost py-1 text-red-700" onClick={() => setDeleting(r)}>{t('common.delete')}</button>
+            {canWrite && <div className="grid grid-cols-2 gap-2 pt-1 sm:flex">
+              <button className="btn-ghost" onClick={() => setEditing(r)}>{t('common.edit')}</button>
+              <button className="btn-ghost text-red-700" onClick={() => setDeleting(r)}>{t('common.delete')}</button>
             </div>}
           </div>
         ))}
@@ -125,7 +125,7 @@ function RecipeDialog({ farmId, recipe, onClose }: { farmId: number; recipe: Rec
           {t('recipes.stopOnEc')}
         </label>
         {m.isError && <p role="alert" className="text-sm text-red-600">{errorText(t, m.error)}</p>}
-        <div className="flex justify-end gap-2 pt-2">
+        <div className="grid grid-cols-2 gap-2 pt-2 sm:flex sm:justify-end">
           <button type="button" className="btn-ghost" onClick={onClose}>{t('common.cancel')}</button>
           <button className="btn-primary" disabled={m.isPending || badRange}>{t('common.save')}</button>
         </div>

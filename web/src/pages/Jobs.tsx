@@ -1,18 +1,20 @@
 import { useMemo, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { api } from '../api/client'
 import type { Cluster, JobState } from '../api/types'
 import { FarmSelect, useFarm } from '../components/FarmSelect'
 import { JobStateBadge } from '../components/Badge'
+import { Icon } from '../components/Icon'
 import { ReplayedLegend, TripleChart } from '../components/TripleChart'
-import { codeLabel, dateTime, dayHm, duration, errorText } from '../format'
+import { codeLabel, dateTime, duration, errorText, hm } from '../format'
 import { toPoint } from '../live/merge'
 import { useSubscription } from '../live/ws'
 
 const STATES: JobState[] = ['planned', 'synced', 'running', 'done', 'failed', 'missed', 'interrupted', 'cancelled']
 const isoDay = (d: Date) => d.toLocaleDateString('sv-SE') // YYYY-MM-DD in local time
+const dayMonth = (iso: string) => { const d = new Date(iso); return `${d.getDate()}/${d.getMonth() + 1}` }
 
 function useClusters(farmId?: number) {
   const ov = useQuery({ queryKey: ['overview', farmId], queryFn: () => api.overview(farmId!), enabled: !!farmId })
@@ -21,7 +23,6 @@ function useClusters(farmId?: number) {
 
 export function Jobs() {
   const { t } = useTranslation()
-  const nav = useNavigate()
   const { farm } = useFarm()
   useSubscription(farm ? { farm_id: farm.id } : null) // job_update → list refresh
   const clusters = useClusters(farm?.id)
@@ -41,74 +42,69 @@ export function Jobs() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end gap-2">
-        <FarmSelect />
-        <h1 className="sr-only">{t('jobs.title')}</h1>
-      </div>
-      <div className="card grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-        <div>
-          <label className="label" htmlFor="j-c">{t('jobs.cluster')}</label>
-          <select id="j-c" className="input" value={f.cluster} onChange={(e) => setF({ ...f, cluster: Number(e.target.value), greenhouse: 0 })}>
-            <option value={0}>{t('common.all')}</option>
-            {clusters.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
+      <h1 className="text-xl font-bold">{t('jobs.title')}</h1>
+      <FarmSelect />
+      <details className="card">
+        <summary className="-m-4 flex min-h-11 cursor-pointer items-center p-4 font-semibold">{t('jobs.filters')}
+          <span className="ml-2 font-normal text-slate-500">{f.from} → {f.to}</span></summary>
+        <div className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+          <div>
+            <label className="label" htmlFor="j-c">{t('jobs.cluster')}</label>
+            <select id="j-c" className="input" value={f.cluster} onChange={(e) => setF({ ...f, cluster: Number(e.target.value), greenhouse: 0 })}>
+              <option value={0}>{t('common.all')}</option>
+              {clusters.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="label" htmlFor="j-g">{t('jobs.greenhouse')}</label>
+            <select id="j-g" className="input" value={f.greenhouse} disabled={!cluster} onChange={(e) => setF({ ...f, greenhouse: Number(e.target.value) })}>
+              <option value={0}>{t('common.all')}</option>
+              {cluster?.greenhouses.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="label" htmlFor="j-s">{t('jobs.state')}</label>
+            <select id="j-s" className="input" value={f.state} onChange={(e) => setF({ ...f, state: e.target.value })}>
+              <option value="">{t('common.all')}</option>
+              {STATES.map((s) => <option key={s} value={s}>{t(`jobState.${s}`)}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="label" htmlFor="j-f">{t('jobs.from')}</label>
+            <input id="j-f" type="date" className="input" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} />
+          </div>
+          <div>
+            <label className="label" htmlFor="j-t">{t('jobs.to')}</label>
+            <input id="j-t" type="date" className="input" value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} />
+          </div>
         </div>
-        <div>
-          <label className="label" htmlFor="j-g">{t('jobs.greenhouse')}</label>
-          <select id="j-g" className="input" value={f.greenhouse} disabled={!cluster} onChange={(e) => setF({ ...f, greenhouse: Number(e.target.value) })}>
-            <option value={0}>{t('common.all')}</option>
-            {cluster?.greenhouses.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
-          </select>
-        </div>
-        <div>
-          <label className="label" htmlFor="j-s">{t('jobs.state')}</label>
-          <select id="j-s" className="input" value={f.state} onChange={(e) => setF({ ...f, state: e.target.value })}>
-            <option value="">{t('common.all')}</option>
-            {STATES.map((s) => <option key={s} value={s}>{t(`jobState.${s}`)}</option>)}
-          </select>
-        </div>
-        <div>
-          <label className="label" htmlFor="j-f">{t('jobs.from')}</label>
-          <input id="j-f" type="date" className="input" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} />
-        </div>
-        <div>
-          <label className="label" htmlFor="j-t">{t('jobs.to')}</label>
-          <input id="j-t" type="date" className="input" value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} />
-        </div>
-      </div>
+      </details>
 
       {q.isError && <p className="text-red-600">{errorText(t, q.error)}</p>}
       {q.isSuccess && !items.length && <p className="card text-slate-500">{t('jobs.empty')}</p>}
       {items.length > 0 && (
-        <div className="card overflow-x-auto p-0">
-          <table className="w-full min-w-[48rem] text-left text-sm">
-            <thead className="bg-slate-50 text-xs text-slate-500">
-              <tr>
-                <th className="px-3 py-2">{t('jobs.startAt')}</th><th className="px-3">{t('jobs.cluster')} / {t('jobs.greenhouse')}</th>
-                <th className="px-3">{t('jobs.recipe')}</th><th className="px-3">{t('jobs.source')}</th><th className="px-3">{t('jobs.state')}</th>
-                <th className="px-3">{t('jobs.duration')}</th><th className="px-3">{t('jobs.fault')}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {items.map((j) => (
-                <tr key={j.id} className="cursor-pointer hover:bg-emerald-50/50" onClick={() => nav(`/jobs/${encodeURIComponent(j.id)}`)}>
-                  <td className="px-3 py-2 whitespace-nowrap tabular-nums">
-                    <Link to={`/jobs/${encodeURIComponent(j.id)}`} className="font-medium text-emerald-800 hover:underline" onClick={(e) => e.stopPropagation()}>
-                      {dayHm(j.started_at ?? j.start_at)}
-                    </Link>
-                    {j.shifted && <span className="ml-1 rounded bg-amber-100 px-1 text-xs text-amber-800" title={dayHm(j.planned_start_at)}>{t('jobs.shifted')}</span>}
-                  </td>
-                  <td className="px-3">{names(j.cluster_id, j.greenhouse_no)}</td>
-                  <td className="px-3">{recipeName(j.recipe_id)}</td>
-                  <td className="px-3">{t(`source.${j.source}`)}</td>
-                  <td className="px-3"><JobStateBadge state={j.state} />{j.state === 'running' && j.step && <span className="ml-1 text-xs text-slate-500">{t(`state.${j.step}`, j.step)}</span>}</td>
-                  <td className="px-3 tabular-nums">{duration(j.started_at, j.ended_at)}</td>
-                  <td className="px-3 text-red-700">{j.fault_code ? codeLabel(t, j.fault_code) : ''}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ul className="card divide-y divide-slate-100 p-0">
+          {items.map((j) => (
+            <li key={j.id}>
+              <Link to={`/jobs/${encodeURIComponent(j.id)}`} className="flex items-start gap-3 p-4 hover:bg-slate-50 active:bg-slate-100">
+                <div className="w-14 shrink-0 tabular-nums">
+                  <div className="text-lg font-semibold leading-tight">{hm(j.started_at ?? j.start_at)}</div>
+                  <div className="text-xs text-slate-500">{dayMonth(j.started_at ?? j.start_at)}</div>
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="font-medium">{names(j.cluster_id, j.greenhouse_no)}</p>
+                  <p className="text-sm text-slate-500">{recipeName(j.recipe_id)} · {t(`source.${j.source}`)}{j.started_at ? ` · ${duration(j.started_at, j.ended_at)}` : ''}</p>
+                  {j.fault_code && <p className="text-sm font-medium text-red-700">{codeLabel(t, j.fault_code)}</p>}
+                  {j.shifted && <p className="text-sm text-amber-700">{t('jobs.shiftedFrom', { at: hm(j.planned_start_at) })}</p>}
+                </div>
+                <div className="flex flex-col items-end gap-1">
+                  <JobStateBadge state={j.state} />
+                  {j.state === 'running' && j.step && <span className="text-xs text-slate-500">{t(`state.${j.step}`, j.step)}</span>}
+                </div>
+              </Link>
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   )
@@ -142,8 +138,8 @@ export function JobDetail() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
-        <Link to="/jobs" className="text-sm text-emerald-700 hover:underline">← {t('jobs.back')}</Link>
-        <h1 className="text-lg font-semibold">{names(job.cluster_id, job.greenhouse_no)}</h1>
+        <Link to="/jobs" className="-ml-1 inline-flex w-full items-center text-sm font-medium text-emerald-700"><Icon name="back" className="h-5 w-5" />{t('jobs.back')}</Link>
+        <h1 className="text-xl font-bold">{names(job.cluster_id, job.greenhouse_no)}</h1>
         <JobStateBadge state={job.state} />
       </div>
       <section className="card">
@@ -180,7 +176,7 @@ export function JobDetail() {
           <h2 className="font-semibold">{t('jobs.chart')}</h2>
           {points.length === 0 ? <p className="text-sm text-slate-500">{t('jobs.noTelemetry')}</p>
             : <>
-                <TripleChart points={points} min={start} max={end} className="h-96 w-full" />
+                <TripleChart points={points} min={start} max={end} className="h-72 w-full sm:h-96" />
                 {points.some((p) => p.replayed) && <ReplayedLegend />}
               </>}
         </section>

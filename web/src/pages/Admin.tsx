@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { Link } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { api } from '../api/client'
@@ -6,15 +7,23 @@ import type { Farm, Role, User } from '../api/types'
 import { Dialog } from '../components/Dialog'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { useMe } from '../components/useMe'
+import { Devices } from './Devices'
 
-/** Accounts: superadmins see every farm's, a farm admin only its own farm's. Farms are created on the overview page. */
+/** Accounts: superadmins see every farm's, a farm admin only its own farm's; superadmins also the devices. Farms are created on the overview page. */
 export function Admin() {
   const { t } = useTranslation()
   const { me, isSuper, canWrite } = useMe()
   const farms = useQuery({ queryKey: ['farms'], queryFn: api.farms, enabled: isSuper })
   if (!canWrite) return <p className="card text-slate-500">{t('apiError.forbidden')}</p>
   const farmName = (id: number | null) => (id == null ? '—' : farms.data?.items.find((x) => x.id === id)?.name ?? me?.farm?.name ?? `#${id}`)
-  return <Users isSuper={isSuper} myId={me?.id} farms={farms.data?.items ?? []} farmName={farmName} />
+  return (
+    <div className="space-y-8">
+      <h1 className="text-xl font-bold">{t('nav.admin')}</h1>
+      <Users isSuper={isSuper} myId={me?.id} farms={farms.data?.items ?? []} farmName={farmName} />
+      {isSuper && <Devices />}
+      {isSuper && <Link to="/products" className="card flex items-center justify-between font-semibold hover:border-emerald-400">{t('nav.products')}<span aria-hidden>→</span></Link>}
+    </div>
+  )
 }
 
 function Users({ isSuper, myId, farms, farmName }: {
@@ -37,29 +46,20 @@ function Users({ isSuper, myId, farms, farmName }: {
         <button className="btn-primary ml-auto" onClick={() => setAdding(true)}>+ {t('admin.addUser')}</button>
       </div>
       {del.isError && <p role="alert" className="text-sm text-red-600">{t('common.error', { msg: del.error.message })}</p>}
-      <div className="card overflow-x-auto p-0">
-        <table className="w-full text-left text-sm">
-          <thead className="bg-slate-50 text-xs text-slate-500">
-            <tr>
-              <th className="px-3 py-2">{t('login.username')}</th><th className="px-3">{t('admin.role')}</th>
-              {isSuper && <th className="px-3">{t('admin.farm')}</th>}<th className="px-3" />
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {users.data?.items.map((u) => (
-              <tr key={u.id}>
-                <td className="px-3 py-2 font-medium">{u.username}</td>
-                <td className="px-3">{t(`admin.roles.${u.role}`)}</td>
-                {isSuper && <td className="px-3">{farmName(u.farm_id)}</td>}
-                <td className="px-3 text-right">
-                  <button className="btn-ghost py-1" onClick={() => setResetting(u)}>{t('admin.setPassword')}</button>
-                  {u.id !== myId && <button className="btn-ghost py-1 text-red-700" onClick={() => setDeleting(u)}>{t('common.delete')}</button>}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <ul className="card divide-y divide-slate-100 p-0">
+        {users.data?.items.map((u) => (
+          <li key={u.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 p-4">
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold">{u.username}</p>
+              <p className="text-sm text-slate-500">{t(`admin.roles.${u.role}`)}{isSuper && u.farm_id != null ? ` · ${farmName(u.farm_id)}` : ''}</p>
+            </div>
+            <div className="flex gap-2">
+              <button className="btn-ghost" onClick={() => setResetting(u)}>{t('admin.setPassword')}</button>
+              {u.id !== myId && <button className="btn-ghost text-red-700" onClick={() => setDeleting(u)}>{t('common.delete')}</button>}
+            </div>
+          </li>
+        ))}
+      </ul>
       <UserDialog open={adding} isSuper={isSuper} farms={farms} onClose={() => setAdding(false)} />
       <PasswordDialog user={resetting} onClose={() => setResetting(null)} />
       <ConfirmDialog open={!!deleting} danger title={t('admin.deleteConfirm', { name: deleting?.username })}

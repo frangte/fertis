@@ -7,7 +7,7 @@
     "overview": "Overview",
     "schedule": "Schedule",
     "recipes": "Recipes",
-    "jobs": "Job history",
+    "jobs": "History",
     "alarms": "Alarms",
     "logout": "Log out",
     "admin": "Admin",
@@ -88,6 +88,8 @@
     "hint": "Register devices before shipping. Unregistered devices are refused when they connect.",
     "register": "Register device",
     "id": "Device ID (printed on the board)",
+    "name": "Cluster name",
+    "namePlaceholder": "Empty: the ID, e.g. KinCony B8 + E8v3 - 1",
     "product": "Product",
     "pickProduct": "Pick a product",
     "farm": "Farm",
@@ -96,6 +98,43 @@
     "greenhouses": "Greenhouses",
     "neverSeen": "Never connected",
     "empty": "No devices registered yet.",
-    "registerHint": "The cluster is created right away (named after the ID, greenhouses \"Nhà 1..N\"). The farm admin renames and labels it later. The device gets its config on first connect."
+    "registerHint": "The cluster is created right away (greenhouses \"Nhà 1..N\"). The farm admin renames and labels it later. The device gets its config on first connect.",
+    "unassigned": "No farm"
+  },
+  "status": {
+    "run": "Running",
+    "idle": "Idle",
+    "fault": "Fault",
+    "off": "Offline",
+    "lastSeen": "Last seen {{at}}",
+    "neverSeen": "Never connected",
+    "manual": "Manual mode: schedules will not run"
+  },
+  "cluster": {
+    "pressureShort": "Pressure",
+    "alarmCount": "{{n}} open alarms",
+    "rig": "Rig diagram",
+    "tech": "Technical details"
+  },
+  "alarms": {
+    "viewAll": "View {{n}} alarms"
+  },
+  "jobs": {
+    "filters": "Filters",
+    "shiftedFrom": "Shifted, planned {{at}}",
+    "title": "Run history",
+    "back": "Run history",
+    "empty": "No runs in this range."
+  },
+  "control": {
+    "runNow": "Run now"
+  },
+  "schedule": {
+    "everyDay": "Every day",
+    "preview": "Next 48 hours",
+    "previewEmpty": "Nothing runs in the next 48 hours."
+  },
+  "overview": {
+    "noClusters": "This farm has no clusters yet. A superadmin registers devices under Admin → Devices."
   }
 }

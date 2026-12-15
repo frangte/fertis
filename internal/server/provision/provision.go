@@ -11,7 +11,9 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -97,6 +99,7 @@ type RegisterReq struct {
 	ProductID   int64  `json:"product_id"`
 	FarmID      int64  `json:"farm_id"`
 	Greenhouses int    `json:"greenhouses"` // 0 → 5
+	Name        string `json:"name"`        // cluster name; "" → the device id
 }
 
 // DefaultConfig is config v1 for a newly registered cluster.
@@ -124,6 +127,9 @@ func (s *Service) Register(ctx context.Context, req RegisterReq) (model.Cluster,
 	}
 	if req.Greenhouses < 1 || req.Greenhouses > 5 {
 		return model.Cluster{}, badReq("greenhouses must be 1..5")
+	}
+	if req.Name = strings.TrimSpace(req.Name); utf8.RuneCountInString(req.Name) > 80 {
+		return model.Cluster{}, badReq("name must be at most 80 chars")
 	}
 	tx, err := s.Pool.Begin(ctx)
 	if err != nil {
@@ -154,7 +160,10 @@ func (s *Service) Register(ctx context.Context, req RegisterReq) (model.Cluster,
 		names[i] = fmt.Sprintf("Nhà %d", i+1)
 	}
 	cfgJSON, _ := json.Marshal(DefaultConfig(names))
-	c, err := q.CreateCluster(ctx, store.CreateClusterParams{FarmID: farm.ID, DeviceID: dev.ID, Name: dev.ID,
+	if req.Name == "" {
+		req.Name = dev.ID
+	}
+	c, err := q.CreateCluster(ctx, store.CreateClusterParams{FarmID: farm.ID, DeviceID: dev.ID, Name: req.Name,
 		ConfigVersion: 1, Config: cfgJSON, ScheduleVersion: 1})
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 		return model.Cluster{}, model.Err(http.StatusConflict, "conflict", "device already registered")

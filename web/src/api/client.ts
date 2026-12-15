@@ -76,7 +76,7 @@ export const api = {
   firmwareUrl: (id: number) => `/api/v1/products/${id}/firmware`,
 
   devices: () => req<Items<Device>>('GET', '/devices'),
-  registerDevice: (d: { id: string; product_id: number; farm_id: number; greenhouses: number }) => req<Cluster>('POST', '/devices', d),
+  registerDevice: (d: { id: string; product_id: number; farm_id: number; greenhouses: number; name: string }) => req<Cluster>('POST', '/devices', d),
 
   cluster: (id: number) => req<{ cluster: Cluster; live: LiveState }>('GET', `/clusters/${id}`),
   telemetry: (id: number, from: Date, to: Date, bucket = 'raw') =>

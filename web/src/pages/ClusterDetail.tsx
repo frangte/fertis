@@ -6,14 +6,16 @@ import { api } from '../api/client'
 import type { Cluster, Telemetry } from '../api/types'
 import { useLive } from '../live/store'
 import { useSubscription } from '../live/ws'
-import { activeZone, useClusterSeries, useSeedLive } from '../live/hooks'
+import { useClusterSeries, useSeedLive } from '../live/hooks'
 import { WINDOW_MS } from '../live/merge'
 import { ReplayedLegend, TripleChart } from '../components/TripleChart'
 import { RigDiagram } from '../components/RigDiagram'
-import { ClusterControls } from '../components/ClusterControls'
+import { ClusterControls, PingButton } from '../components/ClusterControls'
 import { ConfigEditor } from '../components/ConfigEditor'
 import { useMe } from '../components/useMe'
 import { CommandLog } from '../components/CommandLog'
+import { Icon } from '../components/Icon'
+import { StatusLine, StatusPill } from '../components/ClusterStatus'
 import { ms, num } from '../format'
 
 export function ClusterDetail() {
@@ -31,65 +33,57 @@ export function ClusterDetail() {
   if (q.isError) return <p className="text-red-600">{t('common.error', { msg: q.error.message })}</p>
   const { cluster } = q.data
   const tel = live?.telemetry ?? null
-  const zone = activeZone(tel?.b8_relays)
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <Link to="/" className="text-sm text-emerald-700 hover:underline">← {t('cluster.back')}</Link>
-        <h1 className="text-xl font-semibold">{cluster.name}</h1>
-        <span className="text-sm text-slate-500">{t('cluster.device')}: {cluster.device_id}</span>
-        <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${live?.online ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'}`}>
-          {live?.online ? t('cluster.online') : t('cluster.offline')}
-        </span>
+      <div className="space-y-1">
+        <Link to="/" className="-ml-1 inline-flex items-center text-sm font-medium text-emerald-700"><Icon name="back" className="h-5 w-5" />{t('cluster.back')}</Link>
+        <div className="flex items-start justify-between gap-3">
+          <h1 className="text-2xl font-bold leading-tight">{cluster.name}</h1>
+          <StatusPill live={live} />
+        </div>
+        <StatusLine live={live} cluster={cluster} />
         <ClusterLabel cluster={cluster} canWrite={canWrite} />
       </div>
 
-      <section className="card space-y-3">
-        {canWrite && <ClusterControls cluster={cluster} live={live} />}
-        <RigDiagram tel={tel} cluster={cluster} />
-      </section>
+      {canWrite && <ClusterControls cluster={cluster} live={live} />}
 
-      {live?.fault && (
-        <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 font-medium text-red-700">
-          {t('cluster.fault')}: {live.fault.code}{live.fault.message ? ` — ${live.fault.message}` : ''}
-        </p>
-      )}
-
-      <section className="card">
+      <section className={`card ${live?.online ? '' : 'opacity-60'}`}>
         <h2 className="mb-3 font-semibold">{t('cluster.readings')}</h2>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        <div className="grid grid-cols-2 gap-2">
+          <Reading big label="EC" value={num(tel?.ec)} unit="mS/cm" />
+          <Reading big label="pH" value={num(tel?.ph)} />
+        </div>
+        <div className="mt-2 grid grid-cols-3 gap-2">
           <Reading label={t('cluster.pressure')} value={num(tel?.pressure_bar)} unit="bar" />
           <Reading label={t('cluster.pressure2')} value={num(tel?.pressure2_bar)} unit="bar" />
-          <Reading label={t('cluster.ec')} value={num(tel?.ec)} unit="mS/cm" />
-          <Reading label={t('cluster.ph')} value={num(tel?.ph)} unit="" />
           <Reading label={t('cluster.temp')} value={num(tel?.water_temp_c, 1)} unit="°C" />
         </div>
-        <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-1 text-sm sm:grid-cols-4">
-          <dt className="text-slate-500">{t('cluster.mode')}</dt><dd>{live?.mode ? t(`mode.${live.mode}`) : '—'}</dd>
-          <dt className="text-slate-500">{t('cluster.state')}</dt>
-          <dd className={live?.state === 'FAULT' ? 'font-semibold text-red-700' : ''}>{live?.state ? t(`state.${live.state}`, live.state) : '—'}</dd>
-          <dt className="text-slate-500">{t('cluster.active')}</dt>
-          <dd>{zone ? cluster.greenhouses.find((g) => g.no === zone)?.name ?? `#${zone}` : '—'}</dd>
-          <dt className="text-slate-500">{t('cluster.job')}</dt><dd className="truncate font-mono text-xs">{live?.job_id || '—'}</dd>
-          <dt className="text-slate-500">{t('cluster.latency')}</dt><dd>{ms(lat?.e2e ?? live?.latency_ms)}</dd>
-          <dt className="text-slate-500">{t('cluster.buffer')}</dt><dd>{live?.buffer_len ?? '—'}</dd>
-        </dl>
       </section>
 
       <section className="card">
         <h2 className="mb-2 font-semibold">{t('cluster.chart15')}</h2>
-        {points.length === 0 ? <p className="text-sm text-slate-500">{t('cluster.noData')}</p> : null}
+        {points.length === 0 && <p className="text-sm text-slate-500">{t('cluster.noData')}</p>}
         <TripleChart points={points} min={Date.now() - WINDOW_MS} max={Date.now()} />
         {points.some((p) => p.replayed) && <ReplayedLegend />}
       </section>
 
+      <Collapsible title={t('cluster.rig')}><RigDiagram tel={tel} cluster={cluster} /></Collapsible>
       <Collapsible title={t('cluster.io')}><IOPanel tel={tel} cluster={cluster} /></Collapsible>
       {canWrite && <Collapsible title={t('config.title')}><ConfigEditor cluster={cluster} /></Collapsible>}
-      <section className="card">
-        <h2 className="mb-3 font-semibold">{t('commands.title')}</h2>
+      <Collapsible title={t('cluster.tech')}>
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm sm:grid-cols-4">
+          <dt className="text-slate-500">{t('cluster.device')}</dt><dd className="font-mono">{cluster.device_id}</dd>
+          <dt className="text-slate-500">{t('cluster.mode')}</dt><dd>{live?.mode ? t(`mode.${live.mode}`) : '—'}</dd>
+          <dt className="text-slate-500">{t('cluster.state')}</dt><dd>{live?.state ? t(`state.${live.state}`, live.state) : '—'}</dd>
+          <dt className="text-slate-500">{t('cluster.job')}</dt><dd className="truncate font-mono text-xs">{live?.job_id || '—'}</dd>
+          <dt className="text-slate-500">{t('cluster.latency')}</dt><dd>{ms(lat?.e2e ?? live?.latency_ms)}</dd>
+          <dt className="text-slate-500">{t('cluster.buffer')}</dt><dd>{live?.buffer_len ?? '—'}</dd>
+        </dl>
+        {canWrite && <div className="mt-3"><PingButton clusterId={cluster.id} /></div>}
+        <h3 className="mb-2 mt-4 text-sm font-semibold text-slate-600">{t('commands.title')}</h3>
         <CommandLog clusterId={id} />
-      </section>
+      </Collapsible>
     </div>
   )
 }
@@ -97,18 +91,20 @@ export function ClusterDetail() {
 function Collapsible({ title, children }: { title: string; children: ReactNode }) {
   const [open, setOpen] = useState(false)
   return (
-    <details className="card" open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
-      <summary className="cursor-pointer font-semibold">{title}</summary>
-      {open && <div className="mt-3">{children}</div>}
+    <details className="card group" open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
+      <summary className="-m-4 flex min-h-11 cursor-pointer list-none items-center justify-between p-4 font-semibold">
+        {title}<Icon name="back" className="h-5 w-5 -rotate-90 text-slate-400 transition group-open:rotate-90" />
+      </summary>
+      {open && <div className="mt-6">{children}</div>}
     </details>
   )
 }
 
-function Reading({ label, value, unit }: { label: string; value: string; unit: string }) {
+function Reading({ label, value, unit, big }: { label: string; value: string; unit?: string; big?: boolean }) {
   return (
-    <div className="rounded-lg bg-slate-50 p-3">
+    <div className="rounded-xl bg-slate-50 p-3">
       <div className="text-xs text-slate-500">{label}</div>
-      <div className="font-mono text-2xl tabular-nums">{value}<span className="ml-1 text-sm text-slate-500">{unit}</span></div>
+      <div className={`font-semibold tabular-nums ${big ? 'text-4xl' : 'text-xl'}`}>{value}{unit && <span className="ml-1 text-sm font-normal text-slate-500">{unit}</span>}</div>
     </div>
   )
 }
@@ -172,9 +168,9 @@ function ClusterLabel({ cluster, canWrite }: { cluster: Cluster; canWrite: boole
   }
   if (labels.length === 0) return null
   return (
-    <label className="ml-auto flex items-center gap-2 text-sm">
+    <label className="flex items-center gap-2 pt-1 text-sm">
       <span className="text-slate-500">{t('label.title')}</span>
-      <select className="input w-auto py-1" value={cluster.label_id ?? ''} disabled={m.isPending}
+      <select className="input w-auto" value={cluster.label_id ?? ''} disabled={m.isPending}
         onChange={(e) => m.mutate(e.target.value ? Number(e.target.value) : null)}>
         <option value="">{t('label.none')}</option>
         {labels.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}

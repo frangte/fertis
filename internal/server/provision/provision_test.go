@@ -116,8 +116,8 @@ func TestRegisterAndHelloDB(t *testing.T) {
 	if _, err := s.Register(ctx, RegisterReq{ID: id, ProductID: prod.ID + 1_000_000, FarmID: farm.ID}); status(err) != 400 {
 		t.Fatalf("unknown product must be 400, got %v", err)
 	}
-	c, err := s.Register(ctx, RegisterReq{ID: id, ProductID: prod.ID, FarmID: farm.ID, Greenhouses: 3})
-	if err != nil || c.Name != id || c.FarmID != farm.ID || len(c.Greenhouses) != 3 || c.ConfigVersion != 1 || c.Config.Greenhouses[2].Name != "Nhà 3" {
+	c, err := s.Register(ctx, RegisterReq{ID: id, ProductID: prod.ID, FarmID: farm.ID, Greenhouses: 3, Name: " Board B8 - 1 "})
+	if err != nil || c.Name != "Board B8 - 1" || c.FarmID != farm.ID || len(c.Greenhouses) != 3 || c.ConfigVersion != 1 || c.Config.Greenhouses[2].Name != "Nhà 3" {
 		t.Fatalf("register: %+v %v", c, err)
 	}
 	if _, err := s.Register(ctx, RegisterReq{ID: id, ProductID: prod.ID, FarmID: farm.ID}); status(err) != 409 {
