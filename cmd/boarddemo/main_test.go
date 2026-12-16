@@ -1,58 +1,83 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
+	"ferti/internal/sim/device"
+	"ferti/internal/sim/simapi"
 	"ferti/pkg/protocol"
 )
 
-func TestTelemetry(t *testing.T) {
-	b := defaultBoard()
-	b.P1, b.P2 = 10, 0
-	b.B8[0], b.B8[5], b.DI[3] = true, true, true
-	tel := b.telemetry(7, time.Now())
-	if tel.AImA[2] != 20 || tel.AImA[3] != 4 {
-		t.Fatalf("mA: %v", tel.AImA)
+func TestRoutesDriveTheFirmware(t *testing.T) {
+	// No backend: hello keeps retrying, the firmware and rig still run.
+	dev, err := device.New(device.Config{ID: "board-test", API: "http://127.0.0.1:1", DataDir: t.TempDir(), Greenhouses: 5, Log: slog.New(slog.DiscardHandler)})
+	if err != nil {
+		t.Fatal(err)
 	}
-	if tel.B8Relays != "10000100" || tel.DI != "00010000" || tel.Mode != protocol.ModeAuto {
-		t.Fatalf("bits/mode: %+v", tel)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go dev.Run(ctx)
+	srv := httptest.NewServer(routes(dev))
+	defer srv.Close()
+
+	state := func() (s simapi.Snapshot) {
+		r, err := http.Get(srv.URL + "/api/state")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Body.Close()
+		json.NewDecoder(r.Body).Decode(&s)
+		return
 	}
-	if tel.EC == nil || *tel.EC != 1.2 || tel.State == "" || tel.TS.IsZero() {
-		t.Fatalf("readings: %+v", tel)
+	call := func(method, body string) (res simapi.Result) {
+		r, err := http.Post(srv.URL+"/api/"+method, "application/json", strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Body.Close()
+		json.NewDecoder(r.Body).Decode(&res)
+		return
+	}
+	waitFor := func(what string, ok func(simapi.Snapshot) bool) {
+		for deadline := time.Now().Add(3 * time.Second); !ok(state()); time.Sleep(50 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatal("timed out waiting for", what)
+			}
+		}
 	}
 
-	b.Probe = false
-	tel = b.telemetry(8, time.Now())
-	if tel.EC != nil || tel.PH != nil || tel.WaterTempC != nil || tel.RS485.Probe {
-		t.Fatalf("probe offline must drop EC/pH/temp: %+v", tel)
+	waitFor("firmware in auto", func(s simapi.Snapshot) bool { return s.FW.Mode == protocol.ModeAuto })
+	if r := call("relay", `{"board":"b8","channel":1,"on":true}`); !r.OK {
+		t.Fatal("zone 1 must open", r.Reason)
 	}
-	if raw, _ := json.Marshal(tel); !json.Valid(raw) {
-		t.Fatal("telemetry must marshal")
+	if r := call("relay", `{"board":"b8","channel":2,"on":true}`); r.OK || r.Reason != protocol.ReasonInterlock {
+		t.Fatal("a second zone must be refused by the interlock", r)
 	}
-}
+	waitFor("R1 on in the snapshot", func(s simapi.Snapshot) bool { return s.IO.B8[0] && !s.IO.B8[1] })
 
-func TestClamp(t *testing.T) {
-	b := board{P1: -3, P2: 99, PH: 20}
-	b.clamp()
-	if b.P1 != 0 || b.P2 != 10 || b.PH != 14 {
-		t.Fatalf("clamp: %+v", b)
+	if r := call("fault", `{"name":"mode.manual","on":true}`); !r.OK {
+		t.Fatal("DI4 key to manual", r.Reason)
 	}
-}
+	waitFor("manual mode", func(s simapi.Snapshot) bool { return s.FW.Mode == protocol.ModeManual && !s.IO.DI[3] })
+	if r := call("relay", `{"board":"b8","channel":1,"on":false}`); r.OK || r.Reason != protocol.ReasonManualMode {
+		t.Fatal("relays are the cabinet's in manual", r)
+	}
 
-func TestHandle(t *testing.T) {
-	d := &demo{b: defaultBoard()}
-	if ok, r := d.handle(protocol.Cmd{Type: protocol.CmdRunNow}); ok || r != protocol.ReasonManualMode {
-		t.Fatal("run_now in manual must be refused with manual_mode", ok, r)
+	r, err := http.Get(srv.URL + "/")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if ok, _ := d.handle(protocol.Cmd{Type: protocol.CmdSetConfig, DeviceConfig: &protocol.DeviceConfig{ConfigVersion: 3}}); !ok || d.cfgV != 3 {
-		t.Fatal("set_config must be acked and its version kept", ok, d.cfgV)
-	}
-	if ok, _ := d.handle(protocol.Cmd{Type: protocol.CmdSyncSchedule, ScheduleVersion: 5}); !ok || d.schV != 5 {
-		t.Fatal("sync_schedule must be acked and its version kept", ok, d.schV)
-	}
-	if ok, r := d.handle(protocol.Cmd{Type: "nope"}); ok || r != protocol.ReasonUnknownCmd {
-		t.Fatal(ok, r)
+	b, _ := io.ReadAll(r.Body)
+	r.Body.Close()
+	if !strings.Contains(string(b), "KinCony B8") {
+		t.Fatal("page not served")
 	}
 }

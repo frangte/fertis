@@ -46,7 +46,7 @@ Backend development loop: `make infra && make server`, plus `make web` in anothe
 |---|---|
 | `pkg/protocol` | MQTT contract (topics, payloads), the single source of truth |
 | `cmd/server`, `internal/server/*` | backend: `emqxhook`, `provision`, `ingest`, `live`, `ws`, `command`, `scheduler`, `alert`, `api`, `store` (sqlc) |
-| `cmd/boarddemo` | board-only demo: hand-set B8/E8 I/O and sensors sent as telemetry, page on 127.0.0.1:7008 |
+| `cmd/boarddemo` | one simulated device (same firmware + rig as `simdevice`) shown as its B8/E8 boards, page on 127.0.0.1:7008 |
 | `cmd/simdevice`, `internal/sim/*` | simulator: `plant` (physics), `hal` + `halsim` (B8/E8v3/RS485), `fw` (firmware), `scenario`, `device` (runtime), `hub` (7007 hub/peer), `web` (3D UI, embedded) |
 | `web/` | management UI (React 18 + Vite) |
 | `migrations/` | goose migrations (applied by the server at startup) |
