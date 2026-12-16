@@ -260,7 +260,7 @@ func TestPlanFarmDB(t *testing.T) {
 	var scheds []store.Schedule
 	add := func(c, g int) {
 		sc, err := e.q.CreateSchedule(e.ctx, store.CreateScheduleParams{ClusterID: e.clusters[c].ID, GreenhouseID: &e.ghs[c][g].ID, RecipeID: e.recipe.ID,
-			StartTime: pgtype.Time{Microseconds: 6 * 3600 * 1e6, Valid: true}, DaysOfWeek: []int16{1, 2, 3, 4, 5, 6, 7}, Enabled: true})
+			StartTime: pgtype.Time{Microseconds: 6 * 3600 * 1e6, Valid: true}, Runs: 1, DaysOfWeek: []int16{1, 2, 3, 4, 5, 6, 7}, Enabled: true})
 		must(t, err)
 		scheds = append(scheds, sc)
 	}
@@ -299,10 +299,29 @@ func TestPlanFarmDB(t *testing.T) {
 	}
 
 	// Preview matches and warns about the overlap.
-	items, warns, err := e.s.Preview(e.ctx, e.farm.ID, now, now.Add(Horizon))
+	items, warns, err := e.s.Preview(e.ctx, e.farm.ID, now, now.Add(Horizon), nil)
 	must(t, err)
 	if len(items) != 8 || len(warns) != 2 || warns[0].Kind != "overlap" {
 		t.Fatalf("preview: %d items, warnings %+v", len(items), warns)
+	}
+
+	// A draft for every greenhouse of cluster 1 (twice a day) is planned next to the saved schedules; nothing is stored.
+	draft := &Draft{ClusterID: e.clusters[1].ID, RecipeID: e.recipe.ID, StartTime: 9 * time.Hour, EndTime: 15 * time.Hour, Runs: 2, Days: []int{1, 2, 3, 4, 5, 6, 7}}
+	items, _, err = e.s.Preview(e.ctx, e.farm.ID, now, now.Add(Horizon), draft)
+	must(t, err)
+	ghs := map[int64]bool{}
+	for _, it := range items {
+		if it.Draft {
+			ghs[it.GreenhouseID] = true
+			if it.ScheduleID != nil || !it.EndAt.After(it.StartAt) {
+				t.Fatalf("draft item: %+v", it)
+			}
+		} else if !it.EndAt.After(it.StartAt) {
+			t.Fatalf("saved item without end_at: %+v", it)
+		}
+	}
+	if len(ghs) != len(e.ghs[1]) || len(items) <= 8 {
+		t.Fatalf("draft preview: %d items over %d greenhouses", len(items), len(ghs))
 	}
 
 	// Removing cluster 0's first schedule removes its jobs, unshifts the second and bumps only cluster 0.

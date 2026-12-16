@@ -12,8 +12,8 @@ import (
 )
 
 const createSchedule = `-- name: CreateSchedule :one
-INSERT INTO schedules (cluster_id, greenhouse_id, recipe_id, start_time, days_of_week, valid_from, valid_to, enabled)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO schedules (cluster_id, greenhouse_id, recipe_id, start_time, end_time, runs, days_of_week, valid_from, valid_to, enabled)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 RETURNING id, cluster_id, greenhouse_id, recipe_id, start_time, days_of_week, valid_from, valid_to, enabled, created_at, end_time, runs
 `
 
@@ -22,6 +22,8 @@ type CreateScheduleParams struct {
 	GreenhouseID *int64      `json:"greenhouse_id"`
 	RecipeID     int64       `json:"recipe_id"`
 	StartTime    pgtype.Time `json:"start_time"`
+	EndTime      pgtype.Time `json:"end_time"`
+	Runs         int16       `json:"runs"`
 	DaysOfWeek   []int16     `json:"days_of_week"`
 	ValidFrom    pgtype.Date `json:"valid_from"`
 	ValidTo      pgtype.Date `json:"valid_to"`
@@ -34,6 +36,8 @@ func (q *Queries) CreateSchedule(ctx context.Context, arg CreateScheduleParams) 
 		arg.GreenhouseID,
 		arg.RecipeID,
 		arg.StartTime,
+		arg.EndTime,
+		arg.Runs,
 		arg.DaysOfWeek,
 		arg.ValidFrom,
 		arg.ValidTo,
@@ -245,8 +249,8 @@ func (q *Queries) ListSchedules(ctx context.Context, arg ListSchedulesParams) ([
 
 const updateSchedule = `-- name: UpdateSchedule :one
 UPDATE schedules
-SET cluster_id = $2, greenhouse_id = $3, recipe_id = $4, start_time = $5, days_of_week = $6,
-    valid_from = $7, valid_to = $8, enabled = $9
+SET cluster_id = $2, greenhouse_id = $3, recipe_id = $4, start_time = $5, end_time = $6, runs = $7,
+    days_of_week = $8, valid_from = $9, valid_to = $10, enabled = $11
 WHERE id = $1
 RETURNING id, cluster_id, greenhouse_id, recipe_id, start_time, days_of_week, valid_from, valid_to, enabled, created_at, end_time, runs
 `
@@ -257,6 +261,8 @@ type UpdateScheduleParams struct {
 	GreenhouseID *int64      `json:"greenhouse_id"`
 	RecipeID     int64       `json:"recipe_id"`
 	StartTime    pgtype.Time `json:"start_time"`
+	EndTime      pgtype.Time `json:"end_time"`
+	Runs         int16       `json:"runs"`
 	DaysOfWeek   []int16     `json:"days_of_week"`
 	ValidFrom    pgtype.Date `json:"valid_from"`
 	ValidTo      pgtype.Date `json:"valid_to"`
@@ -270,6 +276,8 @@ func (q *Queries) UpdateSchedule(ctx context.Context, arg UpdateScheduleParams) 
 		arg.GreenhouseID,
 		arg.RecipeID,
 		arg.StartTime,
+		arg.EndTime,
+		arg.Runs,
 		arg.DaysOfWeek,
 		arg.ValidFrom,
 		arg.ValidTo,

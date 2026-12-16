@@ -12,7 +12,8 @@ import (
 
 const bumpConfigForRecipe = `-- name: BumpConfigForRecipe :many
 UPDATE clusters SET config_version = config_version + 1
-WHERE (config -> 'circulation' ->> 'recipe_id')::bigint = $1::bigint
+WHERE (config -> 'circulation' ->> 'enabled') = 'true'
+  AND (config -> 'circulation' ->> 'recipe_id')::bigint = $1::bigint
 RETURNING device_id, config_version
 `
 
@@ -318,7 +319,8 @@ func (q *Queries) ListGreenhousesByFarm(ctx context.Context, farmID int64) ([]Gr
 }
 
 const recipeInCirculation = `-- name: RecipeInCirculation :one
-SELECT EXISTS (SELECT 1 FROM clusters WHERE (config -> 'circulation' ->> 'recipe_id')::bigint = $1::bigint)
+SELECT EXISTS (SELECT 1 FROM clusters WHERE (config -> 'circulation' ->> 'enabled') = 'true'
+  AND (config -> 'circulation' ->> 'recipe_id')::bigint = $1::bigint)
 `
 
 func (q *Queries) RecipeInCirculation(ctx context.Context, recipeID int64) (bool, error) {

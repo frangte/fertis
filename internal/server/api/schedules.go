@@ -17,8 +17,46 @@ import (
 
 type schedFields struct {
 	start    pgtype.Time
+	end      pgtype.Time // invalid when runs == 1
+	runs     int16
 	days     []int16
 	from, to pgtype.Date
+}
+
+func clock(t time.Time) pgtype.Time {
+	return pgtype.Time{Microseconds: int64(t.Hour()*3600+t.Minute()*60) * 1_000_000, Valid: true}
+}
+
+// resolveRepeat validates runs/end_time against the start time (runs 0 = 1; a single run has no end_time).
+func resolveRepeat(sc *model.Schedule, start time.Time) (end pgtype.Time, runs int16, err error) {
+	if sc.Runs == 0 {
+		sc.Runs = 1
+	}
+	if sc.Runs < 1 || sc.Runs > 24 {
+		return end, 0, badReq("runs must be 1..24")
+	}
+	if sc.Runs == 1 {
+		sc.EndTime = nil
+		return end, 1, nil
+	}
+	if sc.EndTime == nil {
+		return end, 0, badReq("end_time is required when runs > 1")
+	}
+	e, err := time.Parse("15:04", *sc.EndTime)
+	if err != nil {
+		if e, err = time.Parse("15:04:05", *sc.EndTime); err != nil {
+			return end, 0, badReq("end_time must be HH:MM")
+		}
+	}
+	if !e.After(start) {
+		return end, 0, badReq("end_time must be after start_time (same day)")
+	}
+	if e.Sub(start)/time.Duration(sc.Runs-1) < time.Minute {
+		return end, 0, badReq("runs are less than 1 minute apart; lower runs or widen the window")
+	}
+	es := e.Format("15:04")
+	sc.EndTime = &es
+	return clock(e), int16(sc.Runs), nil
 }
 
 // resolveSchedule validates a schedule body against the DB and converts its fields.
@@ -50,8 +88,11 @@ func (s *Server) resolveSchedule(ctx context.Context, sc *model.Schedule) (sched
 			return f, badReq("start_time must be HH:MM")
 		}
 	}
-	f.start = pgtype.Time{Microseconds: int64(t.Hour()*3600+t.Minute()*60) * 1_000_000, Valid: true}
+	f.start = clock(t)
 	sc.StartTime = t.Format("15:04")
+	if f.end, f.runs, err = resolveRepeat(sc, t); err != nil {
+		return f, err
+	}
 
 	if len(sc.DaysOfWeek) == 0 {
 		return f, badReq("days_of_week must not be empty")
@@ -148,7 +189,7 @@ func (s *Server) createSchedule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	row, err := s.Q.CreateSchedule(r.Context(), store.CreateScheduleParams{ClusterID: sc.ClusterID, GreenhouseID: sc.GreenhouseID,
-		RecipeID: sc.RecipeID, StartTime: f.start, DaysOfWeek: f.days, ValidFrom: f.from, ValidTo: f.to, Enabled: sc.Enabled})
+		RecipeID: sc.RecipeID, StartTime: f.start, EndTime: f.end, Runs: f.runs, DaysOfWeek: f.days, ValidFrom: f.from, ValidTo: f.to, Enabled: sc.Enabled})
 	if err != nil {
 		s.writeErr(w, err)
 		return
@@ -176,7 +217,7 @@ func (s *Server) patchSchedule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	row, err := s.Q.UpdateSchedule(r.Context(), store.UpdateScheduleParams{ID: id, ClusterID: sc.ClusterID, GreenhouseID: sc.GreenhouseID,
-		RecipeID: sc.RecipeID, StartTime: f.start, DaysOfWeek: f.days, ValidFrom: f.from, ValidTo: f.to, Enabled: sc.Enabled})
+		RecipeID: sc.RecipeID, StartTime: f.start, EndTime: f.end, Runs: f.runs, DaysOfWeek: f.days, ValidFrom: f.from, ValidTo: f.to, Enabled: sc.Enabled})
 	if err != nil {
 		s.writeErr(w, err)
 		return
@@ -204,6 +245,28 @@ func (s *Server) deleteSchedule(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// previewRange parses from/to (RFC3339); both default to now → +48 h.
+func previewRange(from, to string) (time.Time, time.Time, error) {
+	f, t := time.Now(), time.Time{}
+	var err error
+	if from != "" {
+		if f, err = time.Parse(time.RFC3339, from); err != nil {
+			return f, t, badReq("from: RFC3339 expected")
+		}
+	}
+	if to != "" {
+		if t, err = time.Parse(time.RFC3339, to); err != nil {
+			return f, t, badReq("to: RFC3339 expected")
+		}
+	} else {
+		t = f.Add(scheduler.Horizon)
+	}
+	if !f.Before(t) || t.Sub(f) > 14*24*time.Hour {
+		return f, t, badReq("need from < to, range ≤ 14 days")
+	}
+	return f, t, nil
+}
+
 func (s *Server) previewSchedules(w http.ResponseWriter, r *http.Request) {
 	farm, err := queryID(r, "farm_id")
 	if err != nil || farm == nil {
@@ -214,30 +277,66 @@ func (s *Server) previewSchedules(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, err)
 		return
 	}
-	from := time.Now()
-	to := from.Add(scheduler.Horizon)
-	if v := r.URL.Query().Get("from"); v != "" {
-		if from, err = time.Parse(time.RFC3339, v); err != nil {
-			s.writeErr(w, badReq("from: RFC3339 expected"))
-			return
-		}
-	}
-	if v := r.URL.Query().Get("to"); v != "" {
-		if to, err = time.Parse(time.RFC3339, v); err != nil {
-			s.writeErr(w, badReq("to: RFC3339 expected"))
-			return
-		}
-	} else if r.URL.Query().Get("from") != "" {
-		to = from.Add(scheduler.Horizon)
-	}
-	if !from.Before(to) || to.Sub(from) > 14*24*time.Hour {
-		s.writeErr(w, badReq("need from < to, range ≤ 14 days"))
+	from, to, err := previewRange(r.URL.Query().Get("from"), r.URL.Query().Get("to"))
+	if err != nil {
+		s.writeErr(w, err)
 		return
 	}
-	items, warnings, err := s.Sched.Preview(r.Context(), *farm, from, to)
+	s.writePreview(w, r.Context(), *farm, from, to, nil)
+}
+
+func (s *Server) writePreview(w http.ResponseWriter, ctx context.Context, farm int64, from, to time.Time, draft *scheduler.Draft) {
+	items, warnings, err := s.Sched.Preview(ctx, farm, from, to, draft)
 	if err != nil {
 		s.writeErr(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items, "warnings": warnings})
+}
+
+// previewDraft plans the farm's schedules plus an unsaved one; nothing is stored.
+func (s *Server) previewDraft(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Schedule  model.Schedule `json:"schedule"`
+		ReplaceID int64          `json:"replace_id"`
+		From      string         `json:"from"`
+		To        string         `json:"to"`
+	}
+	if err := decode(w, r, &body); err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	sc := body.Schedule
+	f, err := s.resolveSchedule(r.Context(), &sc) // also checks the cluster is in the caller's farm
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	if body.From == "" || body.To == "" {
+		s.writeErr(w, badReq("from and to required"))
+		return
+	}
+	from, to, err := previewRange(body.From, body.To)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	c, err := s.Q.GetCluster(r.Context(), sc.ClusterID)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	d := &scheduler.Draft{ReplaceID: body.ReplaceID, ClusterID: sc.ClusterID, RecipeID: sc.RecipeID, GreenhouseID: sc.GreenhouseID,
+		StartTime: time.Duration(f.start.Microseconds) * time.Microsecond, EndTime: time.Duration(f.end.Microseconds) * time.Microsecond,
+		Runs: sc.Runs}
+	for _, day := range f.days {
+		d.Days = append(d.Days, int(day))
+	}
+	if f.from.Valid {
+		d.ValidFrom = &f.from.Time
+	}
+	if f.to.Valid {
+		d.ValidTo = &f.to.Time
+	}
+	s.writePreview(w, r.Context(), c.FarmID, from, to, d)
 }
