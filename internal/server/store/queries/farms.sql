@@ -16,3 +16,11 @@ SET name                 = COALESCE(sqlc.narg(name), name),
     timezone             = COALESCE(sqlc.narg(timezone), timezone)
 WHERE id = sqlc.arg(id)
 RETURNING *;
+
+-- name: SetFarmTelegramChat :one
+UPDATE farms SET telegram_chat_id = $2 WHERE id = $1 RETURNING *;
+
+-- name: GetAlarmTelegramTarget :one
+SELECT f.telegram_chat_id, f.name AS farm_name, f.timezone, c.name AS cluster_name
+FROM clusters c JOIN farms f ON f.id = c.farm_id
+WHERE c.id = $1;

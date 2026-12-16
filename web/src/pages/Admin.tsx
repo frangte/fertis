@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { api } from '../api/client'
 import type { Farm, Role, User } from '../api/types'
+import { useFarm } from '../components/FarmSelect'
 import { Dialog } from '../components/Dialog'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { useMe } from '../components/useMe'
@@ -22,6 +23,7 @@ export function Admin() {
     <div className="space-y-8">
       <h1 className="text-xl font-bold">{t('nav.admin')}</h1>
       {isSuper && <Farms farms={farms.data?.items ?? []} />}
+      <Telegram />
       <Users isSuper={isSuper} myId={me?.id} farms={farms.data?.items ?? []} farmName={farmName} />
       {isSuper && <Devices />}
       {isSuper && <Link to="/products" className="card flex items-center justify-between font-semibold hover:border-emerald-400">{t('nav.products')}<span aria-hidden>→</span></Link>}
@@ -53,6 +55,42 @@ function Farms({ farms }: { farms: Farm[] }) {
       </ul>
       <FarmDialog mode={dialog === null ? null : dialog === 'new' ? 'create' : 'edit'} farm={dialog && dialog !== 'new' ? dialog : undefined}
         onClose={() => setDialog(null)} onSaved={(f) => setFarmId(f.id)} />
+    </section>
+  )
+}
+
+/** The shared Ferti bot sends this farm's new alarms to the chat ID set here (the bot token lives on the server). */
+function Telegram() {
+  const { t } = useTranslation()
+  const qc = useQueryClient()
+  const { farm } = useFarm() // an admin sees only their own farm; a superadmin gets the selected one
+  const [chatId, setChatId] = useState('')
+  useEffect(() => setChatId(farm?.telegram_chat_id ?? ''), [farm?.id, farm?.telegram_chat_id])
+  const save = useMutation({
+    mutationFn: () => api.setTelegram(farm!.id, chatId.trim()),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['farms'] }),
+  })
+  const test = useMutation({ mutationFn: () => api.testTelegram(farm!.id) })
+  if (!farm) return null
+  const dirty = chatId.trim() !== farm.telegram_chat_id
+  const submit = (e: FormEvent) => { e.preventDefault(); test.reset(); save.mutate() }
+  return (
+    <section className="space-y-3">
+      <h2 className="text-lg font-semibold">{t('telegram.title')}</h2>
+      <form onSubmit={submit} className="card space-y-3">
+        <div>
+          <label className="label" htmlFor="tg">{t('telegram.chatId')}</label>
+          <input id="tg" className="input" maxLength={33} autoComplete="off" placeholder="-1001234567890" value={chatId} onChange={(e) => { setChatId(e.target.value); save.reset(); test.reset() }} />
+          <p className="mt-1 text-sm text-slate-500">{t('telegram.hint')}</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button className="btn-primary" disabled={save.isPending || !dirty}>{t('common.save')}</button>
+          <button type="button" className="btn-ghost" disabled={test.isPending || dirty || !farm.telegram_chat_id} onClick={() => test.mutate()}>{t('telegram.test')}</button>
+          {save.isSuccess && !dirty && <span role="status" className="text-sm text-emerald-700">{t('telegram.saved')}</span>}
+          {test.isSuccess && <span role="status" className="text-sm text-emerald-700">{t('telegram.sent')}</span>}
+          {(save.isError || test.isError) && <span role="alert" className="text-sm text-red-600">{errorText(t, (save.error ?? test.error)!)}</span>}
+        </div>
+      </form>
     </section>
   )
 }

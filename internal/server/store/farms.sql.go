@@ -35,6 +35,31 @@ func (q *Queries) CreateFarm(ctx context.Context, arg CreateFarmParams) (Farm, e
 	return i, err
 }
 
+const getAlarmTelegramTarget = `-- name: GetAlarmTelegramTarget :one
+SELECT f.telegram_chat_id, f.name AS farm_name, f.timezone, c.name AS cluster_name
+FROM clusters c JOIN farms f ON f.id = c.farm_id
+WHERE c.id = $1
+`
+
+type GetAlarmTelegramTargetRow struct {
+	TelegramChatID string `json:"telegram_chat_id"`
+	FarmName       string `json:"farm_name"`
+	Timezone       string `json:"timezone"`
+	ClusterName    string `json:"cluster_name"`
+}
+
+func (q *Queries) GetAlarmTelegramTarget(ctx context.Context, id int64) (GetAlarmTelegramTargetRow, error) {
+	row := q.db.QueryRow(ctx, getAlarmTelegramTarget, id)
+	var i GetAlarmTelegramTargetRow
+	err := row.Scan(
+		&i.TelegramChatID,
+		&i.FarmName,
+		&i.Timezone,
+		&i.ClusterName,
+	)
+	return i, err
+}
+
 const getFarm = `-- name: GetFarm :one
 SELECT id, name, address, timezone, created_at, telegram_chat_id FROM farms WHERE id = $1
 `
@@ -82,6 +107,29 @@ func (q *Queries) ListFarms(ctx context.Context) ([]Farm, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const setFarmTelegramChat = `-- name: SetFarmTelegramChat :one
+UPDATE farms SET telegram_chat_id = $2 WHERE id = $1 RETURNING id, name, address, timezone, created_at, telegram_chat_id
+`
+
+type SetFarmTelegramChatParams struct {
+	ID             int64  `json:"id"`
+	TelegramChatID string `json:"telegram_chat_id"`
+}
+
+func (q *Queries) SetFarmTelegramChat(ctx context.Context, arg SetFarmTelegramChatParams) (Farm, error) {
+	row := q.db.QueryRow(ctx, setFarmTelegramChat, arg.ID, arg.TelegramChatID)
+	var i Farm
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Address,
+		&i.Timezone,
+		&i.CreatedAt,
+		&i.TelegramChatID,
+	)
+	return i, err
 }
 
 const updateFarm = `-- name: UpdateFarm :one

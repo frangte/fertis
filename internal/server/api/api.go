@@ -56,6 +56,9 @@ type Server struct {
 	Prov   *provision.Service
 	Hook   *emqxhook.Hook
 	Log    *slog.Logger
+
+	// Telegram is nil when the server has no TELEGRAM_BOT_TOKEN.
+	Telegram *alert.TelegramNotifier
 }
 
 func (s *Server) Routes() http.Handler {
@@ -95,6 +98,8 @@ func (s *Server) Routes() http.Handler {
 				r.Use(s.allow(roleSuper, roleAdmin))
 				r.Patch("/clusters/{id}/config", s.patchConfig)
 				r.Patch("/clusters/{id}/label", s.setClusterLabel)
+				r.Patch("/farms/{id}/telegram", s.setTelegram)
+				r.Post("/farms/{id}/telegram/test", s.testTelegram)
 				r.Post("/labels", s.createLabel)
 				r.Patch("/labels/{id}", s.renameLabel)
 				r.Delete("/labels/{id}", s.deleteLabel)
