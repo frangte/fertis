@@ -44,10 +44,6 @@ export interface DeviceConfig {
   telemetry: { running_ms: number; idle_ms: number }
 }
 
-// shortcut: kept only because api/client.ts (ConfigPatch) still imports Circulation; drop both with that import.
-export interface Circulation { enabled: boolean; recipe_id?: number; rest_s: number; from_min: number; to_min: number; greenhouses?: CircGreenhouse[] }
-export interface CircGreenhouse { no: number; off?: boolean; rest_s: number; from_min: number; to_min: number }
-
 export interface Cluster {
   id: number; farm_id: number; device_id: string; name: string; config_version: number
   schedule_version: number; config: DeviceConfig; greenhouses: Greenhouse[]

@@ -409,7 +409,8 @@
     "device_offline": "Thiết bị đang ngoại tuyến",
     "timeout": "Quá thời gian chờ",
     "internal": "Lỗi máy chủ",
-    "forbidden": "Bạn không có quyền làm việc này"
+    "forbidden": "Bạn không có quyền làm việc này",
+    "telegram_disabled": "Máy chủ chưa cấu hình bot Telegram (TELEGRAM_BOT_TOKEN)."
   },
   "admin": {
     "farm": "Trang trại",

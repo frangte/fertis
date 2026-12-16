@@ -3,6 +3,7 @@
 // shortcut: covers only the Wave 1 endpoints; delete once the real backend is always available.
 import type { Cluster, Farm, LiveState, PreviewJob, Recipe, Schedule, Telemetry, WsMsg } from './api/types'
 
+const ME = { id: 1, username: 'admin', role: 'superadmin', farm: null } // login returns Me, like the server
 const farms: Farm[] = [{ id: 1, name: 'Trại mẫu Đà Lạt', address: '', timezone: 'Asia/Ho_Chi_Minh', telegram_chat_id: '' }]
 const mkCluster = (id: number, dev: string, n = 5): Cluster => ({
   id, farm_id: 1, device_id: dev, name: `Cụm ${id}`, config_version: 1, schedule_version: 1,
@@ -63,10 +64,10 @@ window.fetch = async (input, init) => {
   const p = url.pathname.slice(7), m = init?.method ?? 'GET'
   const body = init?.body ? JSON.parse(init.body as string) : {}
   await new Promise((r) => setTimeout(r, 80))
-  if (p === '/auth/login') return body.password === 'admin123' ? ((authed = true), json({ username: body.username })) : json({ error: { code: 'unauthorized', message: 'bad credentials' } }, 401)
+  if (p === '/auth/login') return body.password === 'admin123' ? ((authed = true), json(ME)) : json({ error: { code: 'unauthorized', message: 'bad credentials' } }, 401)
   if (p === '/auth/logout') { authed = false; return new Response(null, { status: 204 }) }
   if (!authed) return json({ error: { code: 'unauthorized', message: 'login required' } }, 401)
-  if (p === '/me') return json({ id: 1, username: 'admin', role: 'superadmin', farm: null })
+  if (p === '/me') return json(ME)
   let r: RegExpMatchArray | null
   if (p === '/farms' && m === 'GET') return json({ items: farms })
   if (p === '/farms' && m === 'POST') { const f = { id: farms.length + 1, address: '', timezone: 'Asia/Ho_Chi_Minh', ...body }; farms.push(f); return json(f) }

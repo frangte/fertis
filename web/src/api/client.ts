@@ -1,5 +1,5 @@
 import type {
-  Alarm, Circulation, Cluster, Command, CommandResult, Component, Device, DraftPreviewBody, Farm, Items, Job, JobDetail, LiveState, Me, Overview,
+  Alarm, Cluster, Command, CommandResult, Component, Device, DraftPreviewBody, Farm, Items, Job, JobDetail, LiveState, Me, Overview,
   Preview, Product, Recipe, Role, Schedule, TelemetryPoint, User,
 } from './types'
 
@@ -43,7 +43,6 @@ export type ConfigPatch = {
   greenhouses?: { no: number; name: string; enabled: boolean }[]
   dosing_pairs?: { no: number; name: string; enabled: boolean }[]
   thresholds?: Record<string, number>
-  circulation?: Circulation
 }
 
 export const api = {
