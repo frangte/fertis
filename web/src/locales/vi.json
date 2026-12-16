@@ -434,6 +434,14 @@
     "newPassword": "Mật khẩu mới (≥ 8 ký tự)",
     "deleteConfirm": "Xóa tài khoản {{name}}?"
   },
+  "telegram": {
+    "title": "Cảnh báo Telegram",
+    "chatId": "Chat ID",
+    "hint": "Thêm bot Ferti vào nhóm Telegram của trại, lấy chat ID của nhóm (vd qua @RawDataBot), dán vào đây rồi bấm Gửi thử. Để trống để tắt.",
+    "test": "Gửi thử",
+    "saved": "Đã lưu.",
+    "sent": "Đã gửi tin thử."
+  },
   "product": {
     "title": "Sản phẩm",
     "add": "Thêm sản phẩm",

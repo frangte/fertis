@@ -52,6 +52,14 @@
     "newPassword": "New password (≥ 8 chars)",
     "deleteConfirm": "Delete account {{name}}?"
   },
+  "telegram": {
+    "title": "Telegram alerts",
+    "chatId": "Chat ID",
+    "hint": "Add the Ferti bot to the farm's Telegram group, get the group's chat ID (e.g. via @RawDataBot), paste it here and press Send test. Leave empty to turn off.",
+    "test": "Send test",
+    "saved": "Saved.",
+    "sent": "Test message sent."
+  },
   "farm": {
     "emptyMember": "Your account does not belong to a farm yet. Contact your supplier.",
     "adminAccount": "Farm admin account",
