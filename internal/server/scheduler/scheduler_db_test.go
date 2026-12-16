@@ -259,7 +259,7 @@ func TestPlanFarmDB(t *testing.T) {
 	e.s.Now = func() time.Time { return now }
 	var scheds []store.Schedule
 	add := func(c, g int) {
-		sc, err := e.q.CreateSchedule(e.ctx, store.CreateScheduleParams{ClusterID: e.clusters[c].ID, GreenhouseID: e.ghs[c][g].ID, RecipeID: e.recipe.ID,
+		sc, err := e.q.CreateSchedule(e.ctx, store.CreateScheduleParams{ClusterID: e.clusters[c].ID, GreenhouseID: &e.ghs[c][g].ID, RecipeID: e.recipe.ID,
 			StartTime: pgtype.Time{Microseconds: 6 * 3600 * 1e6, Valid: true}, DaysOfWeek: []int16{1, 2, 3, 4, 5, 6, 7}, Enabled: true})
 		must(t, err)
 		scheds = append(scheds, sc)

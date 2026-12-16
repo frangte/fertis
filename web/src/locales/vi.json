@@ -5,9 +5,9 @@
   },
   "nav": {
     "overview": "Tổng quan",
-    "schedule": "Lịch",
-    "recipes": "Công thức",
-    "jobs": "Lịch sử",
+    "schedule": "Lịch tưới",
+    "recipes": "Công thức tưới",
+    "jobs": "Nhật ký hoạt động",
     "alarms": "Cảnh báo",
     "logout": "Đăng xuất",
     "clusterDetail": "Chi tiết cụm",
@@ -304,7 +304,7 @@
     "pairShort": "Cặp {{n}}"
   },
   "schedule": {
-    "title": "Lịch châm",
+    "title": "Lịch tưới",
     "week": "Lịch tuần",
     "add": "Thêm lịch",
     "edit": "Sửa lịch",
@@ -337,7 +337,7 @@
     }
   },
   "recipes": {
-    "title": "Công thức",
+    "title": "Công thức tưới",
     "add": "Thêm công thức",
     "edit": "Sửa công thức",
     "name": "Tên",
@@ -358,7 +358,7 @@
     "duration": "Thời lượng (giây)"
   },
   "jobs": {
-    "title": "Lịch sử tưới",
+    "title": "Nhật ký hoạt động",
     "cluster": "Cụm",
     "greenhouse": "Nhà màng",
     "state": "Trạng thái",
@@ -433,15 +433,6 @@
     "setPasswordFor": "Đổi mật khẩu — {{name}}",
     "newPassword": "Mật khẩu mới (≥ 8 ký tự)",
     "deleteConfirm": "Xóa tài khoản {{name}}?"
-  },
-  "label": {
-    "title": "Label",
-    "manage": "Quản lý label",
-    "hint": "Label dùng để nhóm các cụm trong trang trại (vd \"Khu A\"). Xóa label thì các cụm của nó về nhóm \"Chưa gán label\".",
-    "name": "Tên label",
-    "add": "Thêm",
-    "empty": "Chưa có label nào.",
-    "none": "Chưa gán label"
   },
   "product": {
     "title": "Sản phẩm",

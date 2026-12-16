@@ -25,11 +25,12 @@ RETURNING *;
 DELETE FROM schedules WHERE id = $1;
 
 -- name: ListPlanSchedules :many
-SELECT s.id, s.cluster_id, s.greenhouse_id, g.no AS greenhouse_no, s.recipe_id, s.start_time, s.days_of_week,
-       s.valid_from, s.valid_to, r.pre_s, r.dose_s, r.flush_s
+-- One row per (schedule, greenhouse): greenhouse_id NULL expands to every enabled greenhouse.
+SELECT s.id, s.cluster_id, g.id AS greenhouse_id, g.no AS greenhouse_no, s.recipe_id, s.start_time, s.end_time, s.runs,
+       s.days_of_week, s.valid_from, s.valid_to, r.pre_s, r.dose_s, r.flush_s
 FROM schedules s
 JOIN clusters c ON c.id = s.cluster_id
-JOIN greenhouses g ON g.id = s.greenhouse_id
+JOIN greenhouses g ON g.cluster_id = s.cluster_id AND (s.greenhouse_id IS NULL OR g.id = s.greenhouse_id)
 JOIN recipes r ON r.id = s.recipe_id
 WHERE c.farm_id = $1 AND s.enabled AND g.enabled;
 

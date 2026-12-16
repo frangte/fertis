@@ -14,12 +14,12 @@ import (
 const createSchedule = `-- name: CreateSchedule :one
 INSERT INTO schedules (cluster_id, greenhouse_id, recipe_id, start_time, days_of_week, valid_from, valid_to, enabled)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-RETURNING id, cluster_id, greenhouse_id, recipe_id, start_time, days_of_week, valid_from, valid_to, enabled, created_at
+RETURNING id, cluster_id, greenhouse_id, recipe_id, start_time, days_of_week, valid_from, valid_to, enabled, created_at, end_time, runs
 `
 
 type CreateScheduleParams struct {
 	ClusterID    int64       `json:"cluster_id"`
-	GreenhouseID int64       `json:"greenhouse_id"`
+	GreenhouseID *int64      `json:"greenhouse_id"`
 	RecipeID     int64       `json:"recipe_id"`
 	StartTime    pgtype.Time `json:"start_time"`
 	DaysOfWeek   []int16     `json:"days_of_week"`
@@ -51,6 +51,8 @@ func (q *Queries) CreateSchedule(ctx context.Context, arg CreateScheduleParams) 
 		&i.ValidTo,
 		&i.Enabled,
 		&i.CreatedAt,
+		&i.EndTime,
+		&i.Runs,
 	)
 	return i, err
 }
@@ -107,7 +109,7 @@ func (q *Queries) GetGreenhouseByNo(ctx context.Context, arg GetGreenhouseByNoPa
 }
 
 const getSchedule = `-- name: GetSchedule :one
-SELECT id, cluster_id, greenhouse_id, recipe_id, start_time, days_of_week, valid_from, valid_to, enabled, created_at FROM schedules WHERE id = $1
+SELECT id, cluster_id, greenhouse_id, recipe_id, start_time, days_of_week, valid_from, valid_to, enabled, created_at, end_time, runs FROM schedules WHERE id = $1
 `
 
 func (q *Queries) GetSchedule(ctx context.Context, id int64) (Schedule, error) {
@@ -124,16 +126,18 @@ func (q *Queries) GetSchedule(ctx context.Context, id int64) (Schedule, error) {
 		&i.ValidTo,
 		&i.Enabled,
 		&i.CreatedAt,
+		&i.EndTime,
+		&i.Runs,
 	)
 	return i, err
 }
 
 const listPlanSchedules = `-- name: ListPlanSchedules :many
-SELECT s.id, s.cluster_id, s.greenhouse_id, g.no AS greenhouse_no, s.recipe_id, s.start_time, s.days_of_week,
-       s.valid_from, s.valid_to, r.pre_s, r.dose_s, r.flush_s
+SELECT s.id, s.cluster_id, g.id AS greenhouse_id, g.no AS greenhouse_no, s.recipe_id, s.start_time, s.end_time, s.runs,
+       s.days_of_week, s.valid_from, s.valid_to, r.pre_s, r.dose_s, r.flush_s
 FROM schedules s
 JOIN clusters c ON c.id = s.cluster_id
-JOIN greenhouses g ON g.id = s.greenhouse_id
+JOIN greenhouses g ON g.cluster_id = s.cluster_id AND (s.greenhouse_id IS NULL OR g.id = s.greenhouse_id)
 JOIN recipes r ON r.id = s.recipe_id
 WHERE c.farm_id = $1 AND s.enabled AND g.enabled
 `
@@ -145,6 +149,8 @@ type ListPlanSchedulesRow struct {
 	GreenhouseNo int16       `json:"greenhouse_no"`
 	RecipeID     int64       `json:"recipe_id"`
 	StartTime    pgtype.Time `json:"start_time"`
+	EndTime      pgtype.Time `json:"end_time"`
+	Runs         int16       `json:"runs"`
 	DaysOfWeek   []int16     `json:"days_of_week"`
 	ValidFrom    pgtype.Date `json:"valid_from"`
 	ValidTo      pgtype.Date `json:"valid_to"`
@@ -153,6 +159,7 @@ type ListPlanSchedulesRow struct {
 	FlushS       int32       `json:"flush_s"`
 }
 
+// One row per (schedule, greenhouse): greenhouse_id NULL expands to every enabled greenhouse.
 func (q *Queries) ListPlanSchedules(ctx context.Context, farmID int64) ([]ListPlanSchedulesRow, error) {
 	rows, err := q.db.Query(ctx, listPlanSchedules, farmID)
 	if err != nil {
@@ -169,6 +176,8 @@ func (q *Queries) ListPlanSchedules(ctx context.Context, farmID int64) ([]ListPl
 			&i.GreenhouseNo,
 			&i.RecipeID,
 			&i.StartTime,
+			&i.EndTime,
+			&i.Runs,
 			&i.DaysOfWeek,
 			&i.ValidFrom,
 			&i.ValidTo,
@@ -187,7 +196,7 @@ func (q *Queries) ListPlanSchedules(ctx context.Context, farmID int64) ([]ListPl
 }
 
 const listSchedules = `-- name: ListSchedules :many
-SELECT s.id, s.cluster_id, s.greenhouse_id, s.recipe_id, s.start_time, s.days_of_week, s.valid_from, s.valid_to, s.enabled, s.created_at FROM schedules s
+SELECT s.id, s.cluster_id, s.greenhouse_id, s.recipe_id, s.start_time, s.days_of_week, s.valid_from, s.valid_to, s.enabled, s.created_at, s.end_time, s.runs FROM schedules s
 JOIN clusters c ON c.id = s.cluster_id
 WHERE ($1::bigint IS NULL OR s.cluster_id = $1)
   AND ($2::bigint IS NULL OR c.farm_id = $2)
@@ -221,6 +230,8 @@ func (q *Queries) ListSchedules(ctx context.Context, arg ListSchedulesParams) ([
 			&i.ValidTo,
 			&i.Enabled,
 			&i.CreatedAt,
+			&i.EndTime,
+			&i.Runs,
 		); err != nil {
 			return nil, err
 		}
@@ -237,13 +248,13 @@ UPDATE schedules
 SET cluster_id = $2, greenhouse_id = $3, recipe_id = $4, start_time = $5, days_of_week = $6,
     valid_from = $7, valid_to = $8, enabled = $9
 WHERE id = $1
-RETURNING id, cluster_id, greenhouse_id, recipe_id, start_time, days_of_week, valid_from, valid_to, enabled, created_at
+RETURNING id, cluster_id, greenhouse_id, recipe_id, start_time, days_of_week, valid_from, valid_to, enabled, created_at, end_time, runs
 `
 
 type UpdateScheduleParams struct {
 	ID           int64       `json:"id"`
 	ClusterID    int64       `json:"cluster_id"`
-	GreenhouseID int64       `json:"greenhouse_id"`
+	GreenhouseID *int64      `json:"greenhouse_id"`
 	RecipeID     int64       `json:"recipe_id"`
 	StartTime    pgtype.Time `json:"start_time"`
 	DaysOfWeek   []int16     `json:"days_of_week"`
@@ -276,6 +287,8 @@ func (q *Queries) UpdateSchedule(ctx context.Context, arg UpdateScheduleParams) 
 		&i.ValidTo,
 		&i.Enabled,
 		&i.CreatedAt,
+		&i.EndTime,
+		&i.Runs,
 	)
 	return i, err
 }

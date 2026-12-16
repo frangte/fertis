@@ -30,11 +30,13 @@ func (s *Server) resolveSchedule(ctx context.Context, sc *model.Schedule) (sched
 	} else if err != nil {
 		return f, err
 	}
-	gh, err := s.Q.GetGreenhouse(ctx, sc.GreenhouseID)
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && gh.ClusterID != c.ID) {
-		return f, badReq("greenhouse not found in this cluster")
-	} else if err != nil {
-		return f, err
+	if sc.GreenhouseID != nil { // nil = every enabled greenhouse
+		gh, err := s.Q.GetGreenhouse(ctx, *sc.GreenhouseID)
+		if errors.Is(err, pgx.ErrNoRows) || (err == nil && gh.ClusterID != c.ID) {
+			return f, badReq("greenhouse not found in this cluster")
+		} else if err != nil {
+			return f, err
+		}
 	}
 	rc, err := s.Q.GetRecipe(ctx, sc.RecipeID)
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && rc.FarmID != c.FarmID) {

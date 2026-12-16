@@ -183,7 +183,7 @@ function ScheduleDialog({ schedule, clusters, recipes, onClose }: { schedule: Sc
     setLoadedFor(schedule)
     if (schedule === 'new') {
       const c = clusters[0]
-      setD({ cluster_id: c?.id ?? 0, greenhouse_id: c?.greenhouses[0]?.id ?? 0, recipe_id: recipes[0]?.id ?? 0, start_time: '06:00',
+      setD({ cluster_id: c?.id ?? 0, greenhouse_id: c?.greenhouses[0]?.id ?? 0, recipe_id: recipes[0]?.id ?? 0, start_time: '06:00', end_time: null, runs: 1,
         days_of_week: [...DAYS], valid_from: null, valid_to: null, enabled: true })
     } else {
       const { id: _id, ...rest } = schedule
@@ -221,7 +221,7 @@ function ScheduleDialog({ schedule, clusters, recipes, onClose }: { schedule: Sc
             </div>
             <div>
               <label className="label" htmlFor="s-g">{t('schedule.greenhouse')}</label>
-              <select id="s-g" className="input" value={d.greenhouse_id} onChange={(e) => setD({ ...d, greenhouse_id: Number(e.target.value) })}>
+              <select id="s-g" className="input" value={d.greenhouse_id ?? ''} onChange={(e) => setD({ ...d, greenhouse_id: Number(e.target.value) })}>
                 {cluster?.greenhouses.map((g) => <option key={g.id} value={g.id}>{g.no}. {g.name}</option>)}
               </select>
             </div>

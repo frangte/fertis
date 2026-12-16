@@ -5,9 +5,9 @@
   },
   "nav": {
     "overview": "Overview",
-    "schedule": "Schedule",
-    "recipes": "Recipes",
-    "jobs": "History",
+    "schedule": "Irrigation schedule",
+    "recipes": "Irrigation recipes",
+    "jobs": "Activity log",
     "alarms": "Alarms",
     "logout": "Log out",
     "admin": "Admin",
@@ -57,15 +57,6 @@
     "adminAccount": "Farm admin account",
     "title": "Farms",
     "empty": "No farms yet. Create one under Admin."
-  },
-  "label": {
-    "title": "Label",
-    "manage": "Manage labels",
-    "hint": "Labels group the clusters of a farm (e.g. \"Zone A\"). Deleting a label moves its clusters to \"No label\".",
-    "name": "Label name",
-    "add": "Add",
-    "empty": "No labels yet.",
-    "none": "No label"
   },
   "product": {
     "title": "Products",

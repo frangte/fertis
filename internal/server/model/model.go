@@ -17,10 +17,12 @@ type Farm struct {
 	Name     string `json:"name"`
 	Address  string `json:"address"`
 	Timezone string `json:"timezone"`
+	// TelegramChatID is where the shared Ferti bot sends this farm's alarms; "" = off.
+	TelegramChatID string `json:"telegram_chat_id"`
 }
 
 func FarmFrom(f store.Farm) Farm {
-	return Farm{ID: f.ID, Name: f.Name, Address: f.Address, Timezone: f.Timezone}
+	return Farm{ID: f.ID, Name: f.Name, Address: f.Address, Timezone: f.Timezone, TelegramChatID: f.TelegramChatID}
 }
 
 type Greenhouse struct {
@@ -167,9 +169,11 @@ func RecipeFrom(r store.Recipe) Recipe {
 type Schedule struct {
 	ID           int64   `json:"id"`
 	ClusterID    int64   `json:"cluster_id"`
-	GreenhouseID int64   `json:"greenhouse_id"`
+	GreenhouseID *int64  `json:"greenhouse_id"` // nil = every enabled greenhouse of the cluster
 	RecipeID     int64   `json:"recipe_id"`
 	StartTime    string  `json:"start_time"`   // HH:MM, farm-local
+	EndTime      *string `json:"end_time"`     // HH:MM, start of the last run; nil when Runs == 1
+	Runs         int     `json:"runs"`         // starts spread evenly from StartTime to EndTime, both included
 	DaysOfWeek   []int   `json:"days_of_week"` // ISO 1=Mon..7=Sun
 	ValidFrom    *string `json:"valid_from"`   // YYYY-MM-DD
 	ValidTo      *string `json:"valid_to"`
@@ -178,7 +182,11 @@ type Schedule struct {
 
 func ScheduleFrom(s store.Schedule) Schedule {
 	out := Schedule{ID: s.ID, ClusterID: s.ClusterID, GreenhouseID: s.GreenhouseID, RecipeID: s.RecipeID,
-		StartTime: ClockString(s.StartTime.Microseconds), DaysOfWeek: make([]int, 0, len(s.DaysOfWeek)), Enabled: s.Enabled}
+		StartTime: ClockString(s.StartTime.Microseconds), DaysOfWeek: make([]int, 0, len(s.DaysOfWeek)), Enabled: s.Enabled, Runs: int(s.Runs)}
+	if s.EndTime.Valid {
+		e := ClockString(s.EndTime.Microseconds)
+		out.EndTime = &e
+	}
 	for _, d := range s.DaysOfWeek {
 		out.DaysOfWeek = append(out.DaysOfWeek, int(d))
 	}

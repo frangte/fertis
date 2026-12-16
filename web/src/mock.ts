@@ -3,9 +3,9 @@
 // shortcut: covers only the Wave 1 endpoints; delete once the real backend is always available.
 import type { Cluster, Farm, LiveState, Telemetry, WsMsg } from './api/types'
 
-const farms: Farm[] = [{ id: 1, name: 'Trại mẫu Đà Lạt', address: '', timezone: 'Asia/Ho_Chi_Minh' }]
+const farms: Farm[] = [{ id: 1, name: 'Trại mẫu Đà Lạt', address: '', timezone: 'Asia/Ho_Chi_Minh', telegram_chat_id: '' }]
 const mkCluster = (id: number, dev: string, n = 5): Cluster => ({
-  id, farm_id: 1, device_id: dev, label_id: null, name: `Cụm ${id}`, config_version: 1, schedule_version: 1,
+  id, farm_id: 1, device_id: dev, name: `Cụm ${id}`, config_version: 1, schedule_version: 1,
   config: { config_version: 1, greenhouses: [], dosing_pairs: [{ no: 3, name: 'Rau lá', enabled: true }], thresholds: {} as never, telemetry: { running_ms: 2000, idle_ms: 60000 } },
   greenhouses: Array.from({ length: n }, (_, i) => ({ id: id * 10 + i, cluster_id: id, no: i + 1, name: `Nhà ${String.fromCharCode(64 + id)}${i + 1}`, enabled: true })),
 })
@@ -46,7 +46,7 @@ window.fetch = async (input, init) => {
   let r = p.match(/^\/farms\/(\d+)$/)
   if (r && m === 'PATCH') { const f = farms.find((x) => x.id === +r![1])!; Object.assign(f, body); return json(f) }
   r = p.match(/^\/farms\/(\d+)\/overview$/)
-  if (r) return json({ farm: farms.find((x) => x.id === +r![1]), labels: [], clusters: clusters.filter((c) => c.farm_id === +r![1]).map((c) => ({ cluster: c, live: live(c), open_alarms: c.id === 2 ? 1 : 0, active_greenhouse_no: null })) })
+  if (r) return json({ farm: farms.find((x) => x.id === +r![1]), clusters: clusters.filter((c) => c.farm_id === +r![1]).map((c) => ({ cluster: c, live: live(c), open_alarms: c.id === 2 ? 1 : 0, active_greenhouse_no: null })) })
   if (p === '/products') return json({ items: [] })
   if (p === '/devices' && m === 'GET') return json({ items: [] })
   if (p === '/devices' && m === 'POST') {

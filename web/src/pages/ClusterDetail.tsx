@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { api } from '../api/client'
 import type { Cluster, Telemetry } from '../api/types'
@@ -43,7 +43,6 @@ export function ClusterDetail() {
           <StatusPill live={live} />
         </div>
         <StatusLine live={live} cluster={cluster} />
-        <ClusterLabel cluster={cluster} canWrite={canWrite} />
       </div>
 
       {canWrite && <ClusterControls cluster={cluster} live={live} />}
@@ -150,36 +149,5 @@ function IOPanel({ tel, cluster }: { tel: Telemetry | null; cluster: Cluster }) 
           <p className="mt-3 font-mono text-xs text-slate-500">AI mA: {tel?.ai_ma.map((v) => v.toFixed(2)).join(' / ') ?? '—'}</p>
         </div>
     </div>
-  )
-}
-
-/** The cluster's label: a picker for admins, plain text for members. Labels come with the farm overview. */
-function ClusterLabel({ cluster, canWrite }: { cluster: Cluster; canWrite: boolean }) {
-  const { t } = useTranslation()
-  const qc = useQueryClient()
-  const ov = useQuery({ queryKey: ['overview', cluster.farm_id], queryFn: () => api.overview(cluster.farm_id) })
-  const labels = ov.data?.labels ?? []
-  const m = useMutation({
-    mutationFn: (id: number | null) => api.setClusterLabel(cluster.id, id),
-    onSettled: () => {
-      qc.invalidateQueries({ queryKey: ['cluster', cluster.id] })
-      qc.invalidateQueries({ queryKey: ['overview', cluster.farm_id] })
-    },
-  })
-  if (!canWrite) {
-    const l = labels.find((x) => x.id === cluster.label_id)
-    return l ? <span className="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-800">{l.name}</span> : null
-  }
-  if (labels.length === 0) return null
-  return (
-    <label className="flex items-center gap-2 pt-1 text-sm">
-      <span className="text-slate-500">{t('label.title')}</span>
-      <select className="input w-auto" value={cluster.label_id ?? ''} disabled={m.isPending}
-        onChange={(e) => m.mutate(e.target.value ? Number(e.target.value) : null)}>
-        <option value="">{t('label.none')}</option>
-        {labels.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-      </select>
-      {m.isError && <span role="alert" className="text-red-600">{errorText(t, m.error)}</span>}
-    </label>
   )
 }

@@ -1,5 +1,5 @@
 import type {
-  Alarm, Circulation, Cluster, Command, CommandResult, Component, Device, Farm, Items, Job, JobDetail, Label, LiveState, Me, Overview,
+  Alarm, Circulation, Cluster, Command, CommandResult, Component, Device, DraftPreviewBody, Farm, Items, Job, JobDetail, LiveState, Me, Overview,
   Preview, Product, Recipe, Role, Schedule, TelemetryPoint, User,
 } from './types'
 
@@ -62,10 +62,9 @@ export const api = {
   updateFarm: (id: number, f: Partial<Farm>) => req<Farm>('PATCH', `/farms/${id}`, f),
   overview: (farmId: number) => req<Overview>('GET', `/farms/${farmId}/overview`),
 
-  createLabel: (farm_id: number, name: string) => req<Label>('POST', '/labels', { farm_id, name }),
-  renameLabel: (id: number, name: string) => req<Label>('PATCH', `/labels/${id}`, { name }),
-  deleteLabel: (id: number) => req<void>('DELETE', `/labels/${id}`),
-  setClusterLabel: (id: number, label_id: number | null) => req<void>('PATCH', `/clusters/${id}/label`, { label_id }),
+  setTelegram: (farmId: number, chat_id: string) => req<Farm>('PATCH', `/farms/${farmId}/telegram`, { chat_id }),
+  /** Sends a test message to the farm's chat; 503 when the server has no bot token. */
+  testTelegram: (farmId: number) => req<void>('POST', `/farms/${farmId}/telegram/test`),
 
   products: () => req<Items<Product>>('GET', '/products'),
   createProduct: (p: ProductBody) => req<Product>('POST', '/products', p),
@@ -99,6 +98,8 @@ export const api = {
   updateSchedule: (id: number, s: Partial<Schedule>) => req<Schedule>('PATCH', `/schedules/${id}`, s),
   deleteSchedule: (id: number) => req<void>('DELETE', `/schedules/${id}`),
   preview: (farmId: number) => req<Preview>('GET', `/schedules/preview${qs({ farm_id: farmId })}`),
+  /** Plans the unsaved schedule with the farm's others (replace_id: the one being edited is left out). */
+  previewDraft: (b: DraftPreviewBody) => req<Preview>('POST', '/schedules/preview', b),
 
   jobs: (f: { cluster_id?: number; greenhouse_id?: number; state?: string; from?: string; to?: string; limit?: number }) =>
     req<Items<Job>>('GET', `/jobs${qs(f)}`),

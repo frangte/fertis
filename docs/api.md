@@ -19,7 +19,7 @@ Times are RFC3339 strings, ids of farms/clusters/... are numbers, device and job
 ## Types
 
 ```ts
-type Farm = { id: number; name: string; address: string; timezone: string }
+type Farm = { id: number; name: string; address: string; timezone: string; telegram_chat_id: string /* "" = no Telegram alerts */ }
 type Device = { id: string; claim_state: "pending"|"assigned"; model: string; fw_version: string; greenhouses: number;
                 first_seen: string; last_seen: string|null; online: boolean;
                 product_id: number|null; product_name: string|null;
@@ -34,7 +34,11 @@ type Cluster = { id: number; farm_id: number; device_id: string; label_id: numbe
 type DeviceConfig = /* protocol.DeviceConfig: config_version, greenhouses[], dosing_pairs[], floats, thresholds, telemetry */
 type Recipe = { id: number; farm_id: number; name: string; dosing_pair: number; pre_s: number; dose_s: number; flush_s: number;
                 ec_min: number|null; ec_max: number|null; ph_min: number|null; ph_max: number|null; stop_on_ec: boolean }
-type Schedule = { id: number; cluster_id: number; greenhouse_id: number; recipe_id: number; start_time: "HH:MM";
+// runs > 1: starts spread evenly from start_time to end_time, both included (06:00–16:00 × 5 → 06:00 08:30 11:00 13:30 16:00),
+// rounded to the minute; end_time > start_time (same day) and null when runs = 1. greenhouse_id null = every enabled
+// greenhouse of the cluster; they share the pump, so the planner runs them back to back.
+type Schedule = { id: number; cluster_id: number; greenhouse_id: number|null; recipe_id: number; start_time: "HH:MM";
+                  end_time: "HH:MM"|null; runs: number /* 1..24 */;
                   days_of_week: number[] /* ISO 1=Mon..7=Sun */; valid_from: "YYYY-MM-DD"|null; valid_to: "YYYY-MM-DD"|null; enabled: boolean }
 type JobState = "planned"|"synced"|"running"|"done"|"failed"|"missed"|"interrupted"|"cancelled"
 type Job = { id: string; schedule_id: number|null; cluster_id: number; greenhouse_id: number; greenhouse_no: number;
@@ -80,6 +84,8 @@ type TelemetryPoint = { ts: string; seq: number|null /* null for bucketed */; pr
 | GET | `/farms` | – | `{items: Farm[]}` |
 | POST | `/farms` | superadmin; `{name, address?, timezone?, admin?: {username, password}}` — the admin account is created in the same transaction | `201 Farm`; `409` username taken (no farm is created) |
 | PATCH | `/farms/{id}` | superadmin; any subset of the Farm fields | `Farm` |
+| PATCH | `/farms/{id}/telegram` | admin of the farm or superadmin; `{chat_id: string}` ("" turns it off) | `Farm` |
+| POST | `/farms/{id}/telegram/test` | admin of the farm or superadmin | `204` sent; `400` no chat_id set; `502` Telegram refused (body has its description); `503` server has no `TELEGRAM_BOT_TOKEN` |
 | GET | `/farms/{id}/overview` | – | `{farm: Farm, labels: Label[], clusters: {cluster: Cluster, live: LiveState, open_alarms: number, active_greenhouse_no: number|null}[]}` |
 | POST | `/labels` | admin; `{farm_id, name}` | `201 Label`; `409` name taken in the farm |
 | PATCH/DELETE | `/labels/{id}` | admin; `{name}` | `Label` / `204` (its clusters lose the label) |
@@ -96,7 +102,8 @@ type TelemetryPoint = { ts: string; seq: number|null /* null for bucketed */; pr
 | GET/PATCH/DELETE | `/recipes/{id}` | | `Recipe` / `204` (`409` if jobs reference it) |
 | GET/POST | `/schedules` | `?cluster_id` or `?farm_id` / Schedule without id | list / `Schedule` |
 | GET/PATCH/DELETE | `/schedules/{id}` | | |
-| GET | `/schedules/preview` | `?farm_id&from&to` (default now → +48 h) | `{items: (Job & {conflict?: string})[], warnings: {job_id, kind: "shifted"|"overlap", message}[]}`. Same algorithm as the scheduler, so it includes pump-limit shifts. |
+| GET | `/schedules/preview` | `?farm_id&from&to` (default now → +48 h) | `{items: (Job & {conflict?: string; end_at: string})[], warnings: {job_id, kind: "shifted"|"overlap", message}[]}`. Same algorithm as the scheduler, so it includes pump-limit shifts. `end_at` = start_at + estimated duration. |
+| POST | `/schedules/preview` | admin; `{schedule: Schedule without id, replace_id?: number, from, to}` (RFC3339, range ≤ 14 days) — the unsaved schedule is validated like POST `/schedules`, then planned with the farm's other schedules (`replace_id`, the one being edited, is left out). Nothing is stored. | same as GET; the draft's occurrences carry `draft: true` |
 | GET | `/jobs` | `?cluster_id&greenhouse_id&state&from&to&limit` | `{items: Job[]}` |
 | GET | `/jobs/{id}` | – | `{job: Job, steps: {step, ts}[], events: Event[], telemetry: TelemetryPoint[]}` (raw points inside [started_at−30 s, ended_at+30 s]) |
 | GET | `/alarms` | `?state=open|closed&severity&cluster_id` | `{items: Alarm[]}`. open = `cleared_at IS NULL OR acked_at IS NULL`. |
