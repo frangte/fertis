@@ -42,7 +42,7 @@ sims: build-sim
 	scripts/run-sims.sh $(N)
 
 BOARD ?= board-001
-board: ## hand-driven board demo (register $(BOARD) first); page at http://127.0.0.1:7008
+board: ## simulated device shown as its boards (register $(BOARD) first); page at http://127.0.0.1:7008
 	go run ./cmd/boarddemo -id $(BOARD)
 
 test:

@@ -13,7 +13,7 @@
 # One id runs one way: naming it in one list stops it in the other.
 #   scripts/deploy.sh                      # HOST=sinbad DOMAIN=smartfarm.tinymap.live SIMS=3
 #   SIM_IDS="KINCONY-B8" scripts/deploy.sh # also simulate device KINCONY-B8
-#   BOARD_IDS="KINCONY-B8" scripts/deploy.sh # or run it as a hand-driven board demo
+#   BOARD_IDS="KINCONY-B8" scripts/deploy.sh # or run it as a board demo (same simulator, board page)
 set -euo pipefail
 HOST=${HOST:-sinbad}
 DOMAIN=${DOMAIN:-smartfarm.tinymap.live}
