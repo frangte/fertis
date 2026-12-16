@@ -107,9 +107,10 @@ type farmState struct {
 	locked     []model.Job          // jobs in range that planning must not touch
 	lockedIDs  map[string]bool
 	durationOf func(clusterID int64, pre, dose, flush int32) time.Duration
+	lockedDur  map[string]time.Duration // job id → estimated duration, for end_at of jobs planning keeps
 }
 
-func (s *Scheduler) load(ctx context.Context, f store.Farm, from, to time.Time) (*farmState, error) {
+func (s *Scheduler) load(ctx context.Context, f store.Farm, from, to time.Time, replace int64) (*farmState, error) {
 	now := s.Now()
 	loc, err := time.LoadLocation(f.Timezone)
 	if err != nil {
@@ -120,7 +121,7 @@ func (s *Scheduler) load(ctx context.Context, f store.Farm, from, to time.Time) 
 		return nil, err
 	}
 	th := map[int64]protocol.Thresholds{}
-	fs := &farmState{loc: loc, devices: map[int64]string{}, old: map[string]store.Job{}, lockedIDs: map[string]bool{}}
+	fs := &farmState{loc: loc, devices: map[int64]string{}, old: map[string]store.Job{}, lockedIDs: map[string]bool{}, lockedDur: map[string]time.Duration{}}
 	for _, c := range clusters {
 		var cfg protocol.DeviceConfig
 		_ = json.Unmarshal(c.Config, &cfg)
@@ -136,9 +137,15 @@ func (s *Scheduler) load(ctx context.Context, f store.Farm, from, to time.Time) 
 	}
 	defs := make([]Def, 0, len(scheds))
 	for _, r := range scheds {
+		if r.ID == replace {
+			continue
+		}
 		d := Def{ScheduleID: r.ID, ClusterID: r.ClusterID, GreenhouseID: r.GreenhouseID, RecipeID: r.RecipeID,
 			GreenhouseNo: int(r.GreenhouseNo), StartTime: time.Duration(r.StartTime.Microseconds) * time.Microsecond,
-			Duration: fs.durationOf(r.ClusterID, r.PreS, r.DoseS, r.FlushS)}
+			Duration: fs.durationOf(r.ClusterID, r.PreS, r.DoseS, r.FlushS), Runs: int(r.Runs)}
+		if r.EndTime.Valid {
+			d.EndTime = time.Duration(r.EndTime.Microseconds) * time.Microsecond
+		}
 		for _, day := range r.DaysOfWeek {
 			d.Days = append(d.Days, int(day))
 		}
@@ -160,6 +167,7 @@ func (s *Scheduler) load(ctx context.Context, f store.Farm, from, to time.Time) 
 		dur := fs.durationOf(j.ClusterID, r.PreS, r.DoseS, r.FlushS)
 		replaceable := j.Source == "schedule" && (j.State == "planned" || j.State == "synced") && j.PlannedStartAt.After(now)
 		fs.lockedIDs[j.ID] = !replaceable
+		fs.lockedDur[j.ID] = dur
 		switch {
 		case replaceable:
 			fs.old[j.ID] = j
@@ -183,7 +191,7 @@ func (s *Scheduler) load(ctx context.Context, f store.Farm, from, to time.Time) 
 
 func (s *Scheduler) planFarm(ctx context.Context, f store.Farm, dirty map[int64]bool) error {
 	now := s.Now()
-	fs, err := s.load(ctx, f, now, now.Add(Horizon))
+	fs, err := s.load(ctx, f, now, now.Add(Horizon), 0)
 	if err != nil {
 		return err
 	}
@@ -333,7 +341,20 @@ func (s *Scheduler) FailJob(ctx context.Context, id, reason string) { s.failJob(
 // PreviewJob is a job as planning would produce it.
 type PreviewJob struct {
 	model.Job
-	Conflict string `json:"conflict,omitempty"`
+	EndAt    time.Time `json:"end_at"` // start + estimated pump-on duration
+	Conflict string    `json:"conflict,omitempty"`
+	Draft    bool      `json:"draft,omitempty"`
+}
+
+// Draft is an unsaved schedule to plan alongside the farm's saved ones (ReplaceID is left out).
+type Draft struct {
+	ReplaceID           int64
+	ClusterID, RecipeID int64
+	GreenhouseID        *int64 // nil = every enabled greenhouse
+	StartTime, EndTime  time.Duration
+	Runs                int
+	Days                []int
+	ValidFrom, ValidTo  *time.Time
 }
 
 type Warning struct {
@@ -343,7 +364,7 @@ type Warning struct {
 }
 
 // Preview runs the same planning as the scheduler for [from, to] without writing anything.
-func (s *Scheduler) Preview(ctx context.Context, farmID int64, from, to time.Time) ([]PreviewJob, []Warning, error) {
+func (s *Scheduler) Preview(ctx context.Context, farmID int64, from, to time.Time, draft *Draft) ([]PreviewJob, []Warning, error) {
 	f, err := s.Q.GetFarm(ctx, farmID)
 	if err != nil {
 		return nil, nil, err
@@ -353,29 +374,44 @@ func (s *Scheduler) Preview(ctx context.Context, farmID int64, from, to time.Tim
 	if planFrom.Before(now) {
 		planFrom = now
 	}
-	fs, err := s.load(ctx, f, from, to)
+	var replace int64
+	if draft != nil {
+		replace = draft.ReplaceID
+	}
+	fs, err := s.load(ctx, f, from, to, replace)
 	if err != nil {
 		return nil, nil, err
+	}
+	if draft != nil {
+		defs, err := s.draftDefs(ctx, fs, draft)
+		if err != nil {
+			return nil, nil, err
+		}
+		fs.input.Defs = append(fs.input.Defs, defs...)
 	}
 	fs.input.From = planFrom
 	items := []PreviewJob{}
 	warnings := []Warning{}
 	for _, j := range fs.locked {
 		if !j.StartAt.Before(from) && !j.StartAt.After(to) {
-			items = append(items, PreviewJob{Job: j})
+			items = append(items, PreviewJob{Job: j, EndAt: j.StartAt.Add(fs.lockedDur[j.ID])})
 		}
 	}
 	for _, p := range Plan(fs.input) {
 		if fs.lockedIDs[p.JobID] {
 			continue
 		}
-		sid := p.ScheduleID
-		j := model.Job{ID: p.JobID, ScheduleID: &sid, ClusterID: p.ClusterID, GreenhouseID: p.GreenhouseID, GreenhouseNo: p.GreenhouseNo,
+		draftJob := p.ScheduleID == draftScheduleID
+		var sid *int64
+		if !draftJob {
+			sid = &p.ScheduleID
+		}
+		j := model.Job{ID: p.JobID, ScheduleID: sid, ClusterID: p.ClusterID, GreenhouseID: p.GreenhouseID, GreenhouseNo: p.GreenhouseNo,
 			RecipeID: p.RecipeID, StartAt: p.Start, PlannedStartAt: p.Planned, Shifted: !p.Start.Equal(p.Planned), State: "planned", Source: "schedule"}
 		if o, ok := fs.old[p.JobID]; ok && o.StartAt.Equal(p.Start) {
 			j.State = o.State // "synced" badge
 		}
-		items = append(items, PreviewJob{Job: j, Conflict: p.Conflict})
+		items = append(items, PreviewJob{Job: j, EndAt: p.Start.Add(p.Duration), Conflict: p.Conflict, Draft: draftJob})
 		if p.Conflict != "" {
 			warnings = append(warnings, Warning{JobID: p.JobID, Kind: "overlap", Message: fmt.Sprintf("%s: %s → %s (cluster busy)", p.JobID,
 				p.Planned.In(fs.loc).Format("15:04"), p.Start.In(fs.loc).Format("15:04:05"))})
@@ -383,4 +419,29 @@ func (s *Scheduler) Preview(ctx context.Context, farmID int64, from, to time.Tim
 	}
 	sort.SliceStable(items, func(i, j int) bool { return items[i].StartAt.Before(items[j].StartAt) })
 	return items, warnings, nil
+}
+
+// draftScheduleID tags the draft's placements; saved schedules have ids ≥ 1.
+const draftScheduleID = 0
+
+// draftDefs expands the draft like ListPlanSchedules does for saved schedules.
+func (s *Scheduler) draftDefs(ctx context.Context, fs *farmState, d *Draft) ([]Def, error) {
+	rc, err := s.Q.GetRecipe(ctx, d.RecipeID)
+	if err != nil {
+		return nil, err
+	}
+	ghs, err := s.Q.ListGreenhousesByCluster(ctx, d.ClusterID)
+	if err != nil {
+		return nil, err
+	}
+	var defs []Def
+	for _, g := range ghs {
+		if !g.Enabled || (d.GreenhouseID != nil && g.ID != *d.GreenhouseID) {
+			continue
+		}
+		defs = append(defs, Def{ScheduleID: draftScheduleID, ClusterID: d.ClusterID, GreenhouseID: g.ID, RecipeID: d.RecipeID,
+			GreenhouseNo: int(g.No), StartTime: d.StartTime, EndTime: d.EndTime, Runs: d.Runs, Days: d.Days,
+			ValidFrom: d.ValidFrom, ValidTo: d.ValidTo, Duration: fs.durationOf(d.ClusterID, rc.PreS, rc.DoseS, rc.FlushS)})
+	}
+	return defs, nil
 }

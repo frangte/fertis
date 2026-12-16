@@ -10,14 +10,14 @@ ORDER BY s.cluster_id, s.start_time, s.id;
 SELECT * FROM schedules WHERE id = $1;
 
 -- name: CreateSchedule :one
-INSERT INTO schedules (cluster_id, greenhouse_id, recipe_id, start_time, days_of_week, valid_from, valid_to, enabled)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO schedules (cluster_id, greenhouse_id, recipe_id, start_time, end_time, runs, days_of_week, valid_from, valid_to, enabled)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 RETURNING *;
 
 -- name: UpdateSchedule :one
 UPDATE schedules
-SET cluster_id = $2, greenhouse_id = $3, recipe_id = $4, start_time = $5, days_of_week = $6,
-    valid_from = $7, valid_to = $8, enabled = $9
+SET cluster_id = $2, greenhouse_id = $3, recipe_id = $4, start_time = $5, end_time = $6, runs = $7,
+    days_of_week = $8, valid_from = $9, valid_to = $10, enabled = $11
 WHERE id = $1
 RETURNING *;
 

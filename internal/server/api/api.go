@@ -106,6 +106,7 @@ func (s *Server) Routes() http.Handler {
 				r.Patch("/recipes/{id}", s.patchRecipe)
 				r.Delete("/recipes/{id}", s.deleteRecipe)
 				r.Post("/schedules", s.createSchedule)
+				r.Post("/schedules/preview", s.previewDraft)
 				r.Patch("/schedules/{id}", s.patchSchedule)
 				r.Delete("/schedules/{id}", s.deleteSchedule)
 				r.Get("/users", s.listUsers)

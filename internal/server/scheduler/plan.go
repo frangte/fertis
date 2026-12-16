@@ -24,6 +24,8 @@ type Def struct {
 	ScheduleID, ClusterID, GreenhouseID, RecipeID int64
 	GreenhouseNo                                  int
 	StartTime                                     time.Duration // since local midnight
+	EndTime                                       time.Duration // start of the last run; used only when Runs > 1
+	Runs                                          int           // 0 or 1 = a single run at StartTime
 	Days                                          []int         // ISO 1=Mon..7=Sun
 	ValidFrom, ValidTo                            *time.Time    // calendar dates (Y/M/D only), inclusive
 	Duration                                      time.Duration
@@ -54,6 +56,20 @@ type Placement struct {
 	Conflict                                      string // why it was shifted; "" if not
 }
 
+// RunStarts lists the run start offsets (since local midnight) of a schedule: Runs starts spread
+// evenly from start to end, both included, rounded to the minute.
+func RunStarts(start, end time.Duration, runs int) []time.Duration {
+	if runs <= 1 {
+		return []time.Duration{start}
+	}
+	span, n := int64((end-start)/time.Minute), int64(runs-1)
+	out := make([]time.Duration, runs)
+	for i := range out {
+		out[i] = start + time.Duration((2*span*int64(i)+n)/(2*n))*time.Minute
+	}
+	return out
+}
+
 // JobID is stable for a schedule occurrence: planned local time + cluster + greenhouse + schedule.
 func JobID(planned time.Time, loc *time.Location, clusterID int64, greenhouseNo int, scheduleID int64) string {
 	return fmt.Sprintf("j-%s-c%02d-g%d-s%d", planned.In(loc).Format("20060102-1504"), clusterID, greenhouseNo, scheduleID)
@@ -73,13 +89,15 @@ func Occurrences(in Input) []Placement {
 				(def.ValidFrom != nil && civil(d) < civil(*def.ValidFrom)) || (def.ValidTo != nil && civil(d) > civil(*def.ValidTo)) {
 				continue
 			}
-			planned := time.Date(d.Year(), d.Month(), d.Day(), int(def.StartTime/time.Hour), int(def.StartTime%time.Hour/time.Minute), 0, 0, in.Loc)
-			if !planned.After(in.From) || planned.After(in.To) {
-				continue
+			for _, at := range RunStarts(def.StartTime, def.EndTime, def.Runs) {
+				planned := time.Date(d.Year(), d.Month(), d.Day(), int(at/time.Hour), int(at%time.Hour/time.Minute), 0, 0, in.Loc)
+				if !planned.After(in.From) || planned.After(in.To) {
+					continue
+				}
+				out = append(out, Placement{JobID: JobID(planned, in.Loc, def.ClusterID, def.GreenhouseNo, def.ScheduleID),
+					ScheduleID: def.ScheduleID, ClusterID: def.ClusterID, GreenhouseID: def.GreenhouseID, RecipeID: def.RecipeID,
+					GreenhouseNo: def.GreenhouseNo, Planned: planned, Start: planned, Duration: def.Duration})
 			}
-			out = append(out, Placement{JobID: JobID(planned, in.Loc, def.ClusterID, def.GreenhouseNo, def.ScheduleID),
-				ScheduleID: def.ScheduleID, ClusterID: def.ClusterID, GreenhouseID: def.GreenhouseID, RecipeID: def.RecipeID,
-				GreenhouseNo: def.GreenhouseNo, Planned: planned, Start: planned, Duration: def.Duration})
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool {
