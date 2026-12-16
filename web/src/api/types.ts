@@ -42,15 +42,10 @@ export interface DeviceConfig {
   floats?: Record<string, number>
   thresholds: Thresholds
   telemetry: { running_ms: number; idle_ms: number }
-  circulation?: Circulation
 }
 
-/** Device-side cycle: the recipe runs on each enabled greenhouse in turn, each then rests rest_s. from_min == to_min = all day. */
-export interface Circulation {
-  enabled: boolean; recipe_id?: number; rest_s: number; from_min: number; to_min: number
-  /** Per-greenhouse override: off skips it, otherwise its rest_s and window replace the cluster's. */
-  greenhouses?: CircGreenhouse[]
-}
+// shortcut: kept only because api/client.ts (ConfigPatch) still imports Circulation; drop both with that import.
+export interface Circulation { enabled: boolean; recipe_id?: number; rest_s: number; from_min: number; to_min: number; greenhouses?: CircGreenhouse[] }
 export interface CircGreenhouse { no: number; off?: boolean; rest_s: number; from_min: number; to_min: number }
 
 export interface Cluster {

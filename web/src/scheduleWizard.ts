@@ -1,0 +1,55 @@
+import type { PreviewJob } from './api/types'
+
+const DAY_MS = 86_400_000
+const pad = (n: number) => String(n).padStart(2, '0')
+const toMin = (hhmm: string) => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m }
+
+/** Local calendar date as YYYY-MM-DD. */
+export const ymd = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+/** Local YYYY-MM-DD of an RFC3339 instant. */
+export const localDate = (iso: string) => ymd(new Date(iso))
+const parseYmd = (s: string) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d) } // local midnight
+const addDays = (d: Date, n: number) => { const r = new Date(d); r.setDate(r.getDate() + n); return r } // DST-safe, unlike +n*DAY_MS
+
+/** New schedules are valid today → today + 7 days. */
+export const defaultValidity = (now = new Date()) => ({ valid_from: ymd(now), valid_to: ymd(addDays(now, 7)) })
+
+/** Gap between consecutive runs; null when runs < 2 or the end is not after the start. */
+export function spacing(start: string, end: string | null, runs: number): { h: number; m: number } | null {
+  if (runs < 2 || !end || toMin(end) <= toMin(start)) return null
+  const mins = Math.round((toMin(end) - toMin(start)) / (runs - 1))
+  return { h: Math.floor(mins / 60), m: mins % 60 }
+}
+
+/** Preview window: max(valid_from 00:00, now) → min(valid_to + 1 day, from + 14 d); no valid_to = from + 7 d. */
+export function previewRange(validFrom: string | null, validTo: string | null, now = new Date()) {
+  const from = validFrom && parseYmd(validFrom) > now ? parseYmd(validFrom) : now
+  const cap = addDays(from, 14)
+  let to = validTo ? addDays(parseYmd(validTo), 1) : addDays(from, 7)
+  if (to > cap) to = cap
+  if (to <= from) to = new Date(from.getTime() + DAY_MS) // expired draft: still ask for a valid range
+  return { from: from.toISOString(), to: to.toISOString() }
+}
+
+/** Local dates (YYYY-MM-DD) from `from` up to but excluding `to`. */
+export function dateRange(fromIso: string, toIso: string): string[] {
+  const out: string[] = []
+  const end = Date.parse(toIso)
+  for (let d = parseYmd(localDate(fromIso)); d.getTime() < end; d = addDays(d, 1)) out.push(ymd(d))
+  return out
+}
+
+/** The draft's own occurrences, grouped greenhouse no → date → jobs sorted by start. */
+export function groupDraft(items: PreviewJob[]): Map<number, Map<string, PreviewJob[]>> {
+  const out = new Map<number, Map<string, PreviewJob[]>>()
+  for (const j of [...items].filter((x) => x.draft).sort((a, b) => a.start_at.localeCompare(b.start_at))) {
+    const byDate = out.get(j.greenhouse_no) ?? new Map<string, PreviewJob[]>()
+    const k = localDate(j.start_at)
+    byDate.set(k, [...(byDate.get(k) ?? []), j])
+    out.set(j.greenhouse_no, byDate)
+  }
+  return out
+}
+
+/** ISO weekday 1=Mon..7=Sun of a YYYY-MM-DD. */
+export const isoWeekday = (date: string) => (parseYmd(date).getDay() + 6) % 7 + 1
