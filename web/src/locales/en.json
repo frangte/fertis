@@ -55,11 +55,15 @@
   },
   "telegram": {
     "title": "Telegram alerts",
-    "chatId": "Chat ID",
-    "hint": "Add the Ferti bot to the farm's Telegram group, get the group's chat ID (e.g. via @RawDataBot), paste it here and press Send test. Leave empty to turn off.",
+    "intro": "Bot @{{bot}} messages you whenever your farm has a new alarm.",
+    "connect": "Connect Telegram",
+    "connectHint": "Telegram opens the bot: press Start and you are done. Telegram lets bots message only people who pressed Start.",
+    "waiting": "Waiting for you to press Start in Telegram…",
+    "linked": "✅ Connected. Bot @{{bot}} will message you your farm's new alarms.",
+    "linkedSuper": "✅ Connected. As a Ferti admin you get every farm's new alarms.",
     "test": "Send test",
-    "saved": "Saved.",
-    "sent": "Test message sent."
+    "sent": "Test message sent.",
+    "unlink": "Disconnect"
   },
   "farm": {
     "emptyMember": "Your account does not belong to a farm yet. Contact your supplier.",

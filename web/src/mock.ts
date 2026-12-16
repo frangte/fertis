@@ -3,8 +3,8 @@
 // shortcut: covers only the Wave 1 endpoints; delete once the real backend is always available.
 import type { Cluster, Farm, LiveState, PreviewJob, Recipe, Schedule, Telemetry, WsMsg } from './api/types'
 
-const ME = { id: 1, username: 'admin', role: 'superadmin', farm: null } // login returns Me, like the server
-const farms: Farm[] = [{ id: 1, name: 'Trại mẫu Đà Lạt', address: '', timezone: 'Asia/Ho_Chi_Minh', telegram_chat_id: '' }]
+const ME = { id: 1, username: 'admin', role: 'superadmin', farm: null, telegram_bot: 'fertis_smart_farm_bot', telegram_linked: false } // login returns Me, like the server
+const farms: Farm[] = [{ id: 1, name: 'Trại mẫu Đà Lạt', address: '', timezone: 'Asia/Ho_Chi_Minh' }]
 const mkCluster = (id: number, dev: string, n = 5): Cluster => ({
   id, farm_id: 1, device_id: dev, name: `Cụm ${id}`, config_version: 1, schedule_version: 1,
   config: { config_version: 1, greenhouses: [], dosing_pairs: [{ no: 3, name: 'Rau lá', enabled: true }], thresholds: {} as never, telemetry: { running_ms: 2000, idle_ms: 60000 } },
@@ -68,6 +68,7 @@ window.fetch = async (input, init) => {
   if (p === '/auth/logout') { authed = false; return new Response(null, { status: 204 }) }
   if (!authed) return json({ error: { code: 'unauthorized', message: 'login required' } }, 401)
   if (p === '/me') return json(ME)
+  if (p === '/me/telegram/link') return json({ url: 'https://t.me/fertis_smart_farm_bot?start=mock' })
   let r: RegExpMatchArray | null
   if (p === '/farms' && m === 'GET') return json({ items: farms })
   if (p === '/farms' && m === 'POST') { const f = { id: farms.length + 1, address: '', timezone: 'Asia/Ho_Chi_Minh', ...body }; farms.push(f); return json(f) }

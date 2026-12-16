@@ -1,6 +1,6 @@
 -- name: GetPrincipal :one
 -- The logged-in user plus its farm (NULL for superadmins, who see every farm).
-SELECT u.id, u.username, u.password_hash, u.role, u.farm_id, COALESCE(f.name, '')::text AS farm_name
+SELECT u.id, u.username, u.password_hash, u.role, u.farm_id, COALESCE(f.name, '')::text AS farm_name, u.telegram_chat_id
 FROM users u
 LEFT JOIN farms f ON f.id = u.farm_id
 WHERE u.username = $1;
@@ -26,3 +26,7 @@ WHERE id = sqlc.arg(id) AND (sqlc.narg(farm_id)::bigint IS NULL OR farm_id = sql
 -- name: DeleteUser :execrows
 DELETE FROM users
 WHERE id = sqlc.arg(id) AND (sqlc.narg(farm_id)::bigint IS NULL OR farm_id = sqlc.narg(farm_id));
+
+-- name: SetUserTelegram :one
+-- chat_id NULL unlinks.
+UPDATE users SET telegram_chat_id = sqlc.narg(chat_id) WHERE id = sqlc.arg(id) RETURNING username;

@@ -430,11 +430,15 @@
   },
   "telegram": {
     "title": "Cảnh báo Telegram",
-    "chatId": "Chat ID",
-    "hint": "Thêm bot Ferti vào nhóm Telegram của trại, lấy chat ID của nhóm (vd qua @RawDataBot), dán vào đây rồi bấm Gửi thử. Để trống để tắt.",
+    "intro": "Bot @{{bot}} nhắn cho bạn mỗi khi trại có cảnh báo mới.",
+    "connect": "Kết nối Telegram",
+    "connectHint": "Bấm nút, Telegram sẽ mở bot. Bấm Start (Bắt đầu) là xong. Telegram chỉ cho bot nhắn người đã bấm Start.",
+    "waiting": "Đang chờ bạn bấm Start trong Telegram…",
+    "linked": "✅ Đã kết nối. Bot @{{bot}} sẽ nhắn cảnh báo mới của trại cho bạn.",
+    "linkedSuper": "✅ Đã kết nối. Bạn là quản trị Ferti nên nhận cảnh báo mới của mọi trại.",
     "test": "Gửi thử",
-    "saved": "Đã lưu.",
-    "sent": "Đã gửi tin thử."
+    "sent": "Đã gửi tin thử.",
+    "unlink": "Ngắt kết nối"
   },
   "product": {
     "title": "Sản phẩm",

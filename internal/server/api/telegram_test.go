@@ -2,40 +2,53 @@ package api
 
 import (
 	"context"
+	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
-	"github.com/go-chi/chi/v5"
+	"ferti/internal/server/alert"
 )
 
-// The DB-backed happy paths run in scripts/e2e.sh; here: scope, validation and the 503 gate, all decided before any query.
-func TestTelegramEndpointsGuards(t *testing.T) {
+// Unlink and the DB side of linking run in scripts/e2e.sh; here: the 503 gate, link URLs and the test message.
+func TestTelegramMeEndpoints(t *testing.T) {
 	s := testServer()
-	farm := int64(2)
-	as := func(p principal) context.Context { return context.WithValue(context.Background(), ctxKey{}, p) }
-	call := func(h http.HandlerFunc, ctx context.Context, id, body string) int {
-		rc := chi.NewRouteContext()
-		rc.URLParams.Add("id", id)
-		r := httptest.NewRequest("POST", "/", strings.NewReader(body)).WithContext(context.WithValue(ctx, chi.RouteCtxKey, rc))
+	call := func(h http.HandlerFunc, p principal) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("POST", "/", nil).WithContext(context.WithValue(context.Background(), ctxKey{}, p))
 		w := httptest.NewRecorder()
 		h(w, r)
-		return w.Code
+		return w
 	}
-	admin := as(principal{Role: roleAdmin, FarmID: &farm})
-	if c := call(s.setTelegram, admin, "3", `{"chat_id":"1"}`); c != 404 {
-		t.Errorf("another farm: %d", c)
+	me := principal{ID: 7, Role: roleMember}
+	if c := call(s.telegramLink, me).Code; c != 503 {
+		t.Errorf("link without bot: %d", c)
 	}
-	if c := call(s.testTelegram, admin, "3", ``); c != 404 {
-		t.Errorf("test another farm: %d", c)
+	if c := call(s.telegramTest, me).Code; c != 503 {
+		t.Errorf("test without bot: %d", c)
 	}
-	for _, bad := range []string{"abc", "@ab", "12 34", "-", "1" + strings.Repeat("0", 20), "@a b c d e"} {
-		if c := call(s.setTelegram, admin, "2", `{"chat_id":"`+bad+`"}`); c != 400 {
-			t.Errorf("chat_id %q: %d", bad, c)
+
+	var sent int
+	tg := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/getMe") {
+			_, _ = io.WriteString(w, `{"ok":true,"result":{"username":"ferti_bot"}}`)
+			return
 		}
+		sent++
+		_, _ = io.WriteString(w, `{"ok":true,"result":{}}`)
+	}))
+	defer tg.Close()
+	s.Telegram = &alert.TelegramNotifier{Token: "1:X", BaseURL: tg.URL, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	if w := call(s.telegramLink, me); w.Code != 200 || !strings.Contains(w.Body.String(), `"url":"https://t.me/ferti_bot?start=`) {
+		t.Errorf("link: %d %s", w.Code, w.Body)
 	}
-	if c := call(s.testTelegram, admin, "2", ``); c != 503 {
-		t.Errorf("no token: %d", c)
+	if c := call(s.telegramTest, me).Code; c != 400 {
+		t.Errorf("test before linking: %d", c)
+	}
+	chat := int64(555)
+	me.TelegramChatID = &chat
+	if c := call(s.telegramTest, me).Code; c != 204 || sent != 1 {
+		t.Errorf("test linked: %d, sent %d", c, sent)
 	}
 }

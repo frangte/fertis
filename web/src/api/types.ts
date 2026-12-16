@@ -4,14 +4,14 @@ export type Severity = 'critical' | 'high' | 'medium' | 'low'
 export type JobState = 'planned' | 'synced' | 'running' | 'done' | 'failed' | 'missed' | 'interrupted' | 'cancelled'
 
 /** A farm (trang trại) is the customer: its users see only it. */
-export interface Farm {
-  id: number; name: string; address: string; timezone: string
-  /** Where the shared Ferti Telegram bot sends this farm's alarms; '' = off. */
-  telegram_chat_id: string
-}
+export interface Farm { id: number; name: string; address: string; timezone: string }
 
 export type Role = 'superadmin' | 'admin' | 'member'
-export interface Me { id: number; username: string; role: Role; farm: { id: number; name: string } | null }
+export interface Me {
+  id: number; username: string; role: Role; farm: { id: number; name: string } | null
+  telegram_bot: string // the shared alert bot's @name without @; '' = Telegram is off on the server
+  telegram_linked: boolean // this user gets new alarms of their farm (superadmins: every farm) from the bot
+}
 export interface User { id: number; username: string; role: Role; farm_id: number | null; created_at: string }
 
 export interface Component { name: string; qty: number }

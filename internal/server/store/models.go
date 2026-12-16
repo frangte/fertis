@@ -77,12 +77,11 @@ type Event struct {
 }
 
 type Farm struct {
-	ID             int64     `json:"id"`
-	Name           string    `json:"name"`
-	Address        string    `json:"address"`
-	Timezone       string    `json:"timezone"`
-	CreatedAt      time.Time `json:"created_at"`
-	TelegramChatID string    `json:"telegram_chat_id"`
+	ID        int64     `json:"id"`
+	Name      string    `json:"name"`
+	Address   string    `json:"address"`
+	Timezone  string    `json:"timezone"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 type Greenhouse struct {
@@ -187,10 +186,11 @@ type Telemetry struct {
 }
 
 type User struct {
-	ID           int64     `json:"id"`
-	Username     string    `json:"username"`
-	PasswordHash string    `json:"password_hash"`
-	Role         string    `json:"role"`
-	CreatedAt    time.Time `json:"created_at"`
-	FarmID       *int64    `json:"farm_id"`
+	ID             int64     `json:"id"`
+	Username       string    `json:"username"`
+	PasswordHash   string    `json:"password_hash"`
+	Role           string    `json:"role"`
+	CreatedAt      time.Time `json:"created_at"`
+	FarmID         *int64    `json:"farm_id"`
+	TelegramChatID *int64    `json:"telegram_chat_id"`
 }

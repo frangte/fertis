@@ -112,6 +112,7 @@ func run(log *slog.Logger, migrate bool) error {
 	if tok := os.Getenv("TELEGRAM_BOT_TOKEN"); tok != "" {
 		tg = alert.NewTelegram(tok, q, log)
 		alerts.Notifiers = append(alerts.Notifiers, tg)
+		go tg.Run(ctx) // answers /start <code> from the "Kết nối Telegram" links
 	}
 	sched := scheduler.New(q, pool, lv, hub, syncer, alerts, log)
 	bus.OnNoAck = alerts.OnNoAck

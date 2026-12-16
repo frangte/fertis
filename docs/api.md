@@ -19,7 +19,7 @@ Times are RFC3339 strings, ids of farms/clusters/... are numbers, device and job
 ## Types
 
 ```ts
-type Farm = { id: number; name: string; address: string; timezone: string; telegram_chat_id: string /* "" = no Telegram alerts */ }
+type Farm = { id: number; name: string; address: string; timezone: string }
 type Device = { id: string; claim_state: "pending"|"assigned"; model: string; fw_version: string; greenhouses: number;
                 first_seen: string; last_seen: string|null; online: boolean;
                 product_id: number|null; product_name: string|null;
@@ -68,7 +68,10 @@ type TelemetryPoint = { ts: string; seq: number|null /* null for bucketed */; pr
 |---|---|---|---|
 | POST | `/auth/login` | `{username, password}` | same as `/me` + Set-Cookie |
 | POST | `/auth/logout` | – | `204` |
-| GET | `/me` | – | `{id, username, role, farm: {id, name} | null}` |
+| GET | `/me` | – | `{id, username, role, farm: {id, name} | null, telegram_bot: string /* the alert bot's @name, "" = Telegram off */, telegram_linked: boolean}` |
+| POST | `/me/telegram/link` | any role | `{url}`: a one-time `https://t.me/<bot>?start=<code>` (10 min). Pressing Start in it links the caller's Telegram chat; the bot then sends every new alarm of the caller's farm (superadmins: every farm). `503` no `TELEGRAM_BOT_TOKEN`; `502` Telegram unreachable |
+| POST | `/me/telegram/test` | any role | `204` sent; `400` not linked; `502` Telegram refused (body has its description); `503` no bot |
+| DELETE | `/me/telegram` | any role | `204` unlinked |
 | GET | `/users` | superadmin: all; admin: own farm | `{items: {id, username, role, farm_id, created_at}[]}` |
 | POST | `/users` | `{username, password (8..72), role, farm_id}`; an admin's users always go to its own farm and cannot be superadmin | `201 User`; `409` username taken |
 | PATCH | `/users/{id}` | `{password}` | `204` |
@@ -84,8 +87,6 @@ type TelemetryPoint = { ts: string; seq: number|null /* null for bucketed */; pr
 | GET | `/farms` | – | `{items: Farm[]}` |
 | POST | `/farms` | superadmin; `{name, address?, timezone?, admin?: {username, password}}` — the admin account is created in the same transaction | `201 Farm`; `409` username taken (no farm is created) |
 | PATCH | `/farms/{id}` | superadmin; any subset of the Farm fields | `Farm` |
-| PATCH | `/farms/{id}/telegram` | admin of the farm or superadmin; `{chat_id: string}` ("" turns it off) | `Farm` |
-| POST | `/farms/{id}/telegram/test` | admin of the farm or superadmin | `204` sent; `400` no chat_id set; `502` Telegram refused (body has its description); `503` server has no `TELEGRAM_BOT_TOKEN` |
 | GET | `/farms/{id}/overview` | – | `{farm: Farm, labels: Label[], clusters: {cluster: Cluster, live: LiveState, open_alarms: number, active_greenhouse_no: number|null}[]}` |
 | POST | `/labels` | admin; `{farm_id, name}` | `201 Label`; `409` name taken in the farm |
 | PATCH/DELETE | `/labels/{id}` | admin; `{name}` | `Label` / `204` (its clusters lose the label) |

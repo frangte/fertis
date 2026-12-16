@@ -8,6 +8,7 @@ sql:
       - migrations/00004_drop_max_concurrent_pumps.sql
       - migrations/00005_farm_is_tenant.sql
       - migrations/00006_schedule_repeat_telegram.sql
+      - migrations/00007_telegram_per_user.sql
     queries: internal/server/store/queries
     gen:
       go:

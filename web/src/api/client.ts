@@ -48,6 +48,10 @@ export type ConfigPatch = {
 export const api = {
   login: (username: string, password: string) => req<Me>('POST', '/auth/login', { username, password }),
   logout: () => req<void>('POST', '/auth/logout'),
+  /** One-time t.me link: pressing Start in it links this user's Telegram. */
+  telegramLink: () => req<{ url: string }>('POST', '/me/telegram/link'),
+  telegramTest: () => req<void>('POST', '/me/telegram/test'),
+  telegramUnlink: () => req<void>('DELETE', '/me/telegram'),
   me: () => req<Me>('GET', '/me'),
 
   users: () => req<Items<User>>('GET', '/users'),
@@ -61,9 +65,6 @@ export const api = {
   updateFarm: (id: number, f: Partial<Farm>) => req<Farm>('PATCH', `/farms/${id}`, f),
   overview: (farmId: number) => req<Overview>('GET', `/farms/${farmId}/overview`),
 
-  setTelegram: (farmId: number, chat_id: string) => req<Farm>('PATCH', `/farms/${farmId}/telegram`, { chat_id }),
-  /** Sends a test message to the farm's chat; 503 when the server has no bot token. */
-  testTelegram: (farmId: number) => req<void>('POST', `/farms/${farmId}/telegram/test`),
 
   products: () => req<Items<Product>>('GET', '/products'),
   createProduct: (p: ProductBody) => req<Product>('POST', '/products', p),

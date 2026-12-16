@@ -17,12 +17,10 @@ type Farm struct {
 	Name     string `json:"name"`
 	Address  string `json:"address"`
 	Timezone string `json:"timezone"`
-	// TelegramChatID is where the shared Ferti bot sends this farm's alarms; "" = off.
-	TelegramChatID string `json:"telegram_chat_id"`
 }
 
 func FarmFrom(f store.Farm) Farm {
-	return Farm{ID: f.ID, Name: f.Name, Address: f.Address, Timezone: f.Timezone, TelegramChatID: f.TelegramChatID}
+	return Farm{ID: f.ID, Name: f.Name, Address: f.Address, Timezone: f.Timezone}
 }
 
 type Greenhouse struct {
