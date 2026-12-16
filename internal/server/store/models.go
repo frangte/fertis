@@ -154,7 +154,7 @@ type Recipe struct {
 type Schedule struct {
 	ID           int64       `json:"id"`
 	ClusterID    int64       `json:"cluster_id"`
-	GreenhouseID int64       `json:"greenhouse_id"`
+	GreenhouseID *int64      `json:"greenhouse_id"`
 	RecipeID     int64       `json:"recipe_id"`
 	StartTime    pgtype.Time `json:"start_time"`
 	DaysOfWeek   []int16     `json:"days_of_week"`
@@ -162,6 +162,8 @@ type Schedule struct {
 	ValidTo      pgtype.Date `json:"valid_to"`
 	Enabled      bool        `json:"enabled"`
 	CreatedAt    time.Time   `json:"created_at"`
+	EndTime      pgtype.Time `json:"end_time"`
+	Runs         int16       `json:"runs"`
 }
 
 type Telemetry struct {
@@ -184,10 +186,11 @@ type Telemetry struct {
 }
 
 type User struct {
-	ID           int64     `json:"id"`
-	Username     string    `json:"username"`
-	PasswordHash string    `json:"password_hash"`
-	Role         string    `json:"role"`
-	CreatedAt    time.Time `json:"created_at"`
-	FarmID       *int64    `json:"farm_id"`
+	ID             int64     `json:"id"`
+	Username       string    `json:"username"`
+	PasswordHash   string    `json:"password_hash"`
+	Role           string    `json:"role"`
+	CreatedAt      time.Time `json:"created_at"`
+	FarmID         *int64    `json:"farm_id"`
+	TelegramChatID *int64    `json:"telegram_chat_id"`
 }

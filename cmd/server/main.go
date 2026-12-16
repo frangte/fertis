@@ -107,7 +107,13 @@ func run(log *slog.Logger, migrate bool) error {
 	ing := ingest.New(q, lv, hub, bus, syncer, writer, log)
 	bus.Pub = ing
 	alerts := &alert.Service{Q: q, Live: lv, Log: log, Now: time.Now,
-		Notifiers: []alert.Notifier{alert.UINotifier{Hub: hub, Live: lv}}} // phase 2: append Telegram/Zalo/SMS notifiers
+		Notifiers: []alert.Notifier{alert.UINotifier{Hub: hub, Live: lv}}} // phase 2: append Zalo/SMS notifiers
+	var tg *alert.TelegramNotifier // one shared bot; each farm sets only its chat id
+	if tok := os.Getenv("TELEGRAM_BOT_TOKEN"); tok != "" {
+		tg = alert.NewTelegram(tok, q, log)
+		alerts.Notifiers = append(alerts.Notifiers, tg)
+		go tg.Run(ctx) // answers /start <code> from the "Kết nối Telegram" links
+	}
 	sched := scheduler.New(q, pool, lv, hub, syncer, alerts, log)
 	bus.OnNoAck = alerts.OnNoAck
 	bus.OnAck = func(ctx context.Context, c model.Command, a protocol.Ack) {
@@ -123,7 +129,7 @@ func run(log *slog.Logger, migrate bool) error {
 	}
 	srv := &api.Server{
 		Auth: api.Auth{SessionSecret: secret},
-		Pool: pool, Q: q, Live: lv, Hub: hub, Bus: bus, Syncer: syncer, Sched: sched, Alerts: alerts, Log: log,
+		Pool: pool, Q: q, Live: lv, Hub: hub, Bus: bus, Syncer: syncer, Sched: sched, Alerts: alerts, Telegram: tg, Log: log,
 		Prov: &provision.Service{Pool: pool, Q: q, Live: lv, Hub: hub, Syncer: syncer,
 			ClaimKey: os.Getenv("FERTI_CLAIM_KEY"), MQTTPublicURL: env("MQTT_PUBLIC_URL", os.Getenv("MQTT_URL")), Log: log},
 		Hook: &emqxhook.Hook{Secret: os.Getenv("EMQX_HOOK_SECRET"), SuperUser: os.Getenv("MQTT_SUPERUSER"),

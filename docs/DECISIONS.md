@@ -145,3 +145,13 @@ One line each: decision — reason. Spec = docs/SPEC.md. Agents report theirs; t
 - No greenhouse starts within its `rest_s` of boot (no surprise pump start after power returns) or of a manual stop (so run-now can get the rig). Run-now during a circulation run gets `busy`: stop first.
 - The window is in local time, with `utc_offset_s` from the farm timezone at send time. A DST change applies at the next `set_config`.
 - Per greenhouse (2026-12-15): `circulation.greenhouses[]` can exclude a greenhouse (`off`) without disabling it, or give it its own `rest_s` and window. The recipe stays per cluster. A device that ignores the field runs every enabled greenhouse on the cluster values.
+
+## Repeating schedules replace circulation; Telegram; labels hidden (2026-12-16)
+
+- Real use is 5–6 runs a day per greenhouse (~30 jobs/day per cluster, ~60 per 48 h `sync_schedule`), not the ~46/day the circulation note above assumed, so repeats are server-side schedule jobs again: `schedules.runs` (1..24) starts spread evenly from `start_time` to `end_time`, both included, rounded to the minute; same-day only (no midnight wrap). Days of week, validity dates, multiple windows and recipes per cluster all come free from the scheduler.
+- `schedules.greenhouse_id` NULL = every enabled greenhouse; they share the pump, so `Plan()` runs them back to back.
+- Trade-off accepted: like any schedule, repeats stop when a device is offline beyond the 48 h horizon (device circulation kept running).
+- Device circulation leaves the UI (cluster config and schedule page). Migration 00006 switched every enabled circulation off and bumped `config_version`. Protocol and firmware keep the feature, unused. A recipe referenced only by a disabled circulation can be deleted.
+- New schedules default to valid today → +7 days (user's call); the list marks expired ones "Hết hạn".
+- Telegram: one shared Ferti bot (@fertis_smart_farm_bot), token in env `TELEGRAM_BOT_TOKEN` (never in the DB or browser). The bot messages people, not a farm chat id: Telegram lets a bot write only to someone who pressed Start, so each user taps "Kết nối Telegram" (a one-time `t.me/<bot>?start=<code>`, 10 min, in memory) and the server, long-polling `getUpdates`, stores `users.telegram_chat_id` (migration 00007; the per-farm chat id of 00006 is dropped). New alarms go to every linked user of the farm plus every linked superadmin. Only newly raised alarms are sent; labels come from `web/src/locales/vi.json` via `go:embed`. Only one process may poll a token: dev servers need their own bot.
+- Labels are hidden from the web UI only; the `labels` table and API stay.

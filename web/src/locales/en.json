@@ -5,9 +5,9 @@
   },
   "nav": {
     "overview": "Overview",
-    "schedule": "Schedule",
-    "recipes": "Recipes",
-    "jobs": "History",
+    "schedule": "Irrigation schedule",
+    "recipes": "Irrigation recipes",
+    "jobs": "Activity log",
     "alarms": "Alarms",
     "logout": "Log out",
     "admin": "Admin",
@@ -34,7 +34,8 @@
     "none": "—"
   },
   "apiError": {
-    "forbidden": "You are not allowed to do this"
+    "forbidden": "You are not allowed to do this",
+    "telegram_disabled": "The server has no Telegram bot configured (TELEGRAM_BOT_TOKEN)."
   },
   "admin": {
     "farm": "Farm",
@@ -52,20 +53,23 @@
     "newPassword": "New password (≥ 8 chars)",
     "deleteConfirm": "Delete account {{name}}?"
   },
+  "telegram": {
+    "title": "Telegram alerts",
+    "intro": "Bot @{{bot}} messages you whenever your farm has a new alarm.",
+    "connect": "Connect Telegram",
+    "connectHint": "Telegram opens the bot: press Start and you are done. Telegram lets bots message only people who pressed Start.",
+    "waiting": "Waiting for you to press Start in Telegram…",
+    "linked": "✅ Connected. Bot @{{bot}} will message you your farm's new alarms.",
+    "linkedSuper": "✅ Connected. As a Ferti admin you get every farm's new alarms.",
+    "test": "Send test",
+    "sent": "Test message sent.",
+    "unlink": "Disconnect"
+  },
   "farm": {
     "emptyMember": "Your account does not belong to a farm yet. Contact your supplier.",
     "adminAccount": "Farm admin account",
     "title": "Farms",
     "empty": "No farms yet. Create one under Admin."
-  },
-  "label": {
-    "title": "Label",
-    "manage": "Manage labels",
-    "hint": "Labels group the clusters of a farm (e.g. \"Zone A\"). Deleting a label moves its clusters to \"No label\".",
-    "name": "Label name",
-    "add": "Add",
-    "empty": "No labels yet.",
-    "none": "No label"
   },
   "product": {
     "title": "Products",

@@ -67,19 +67,20 @@ func (q *Queries) DeleteUser(ctx context.Context, arg DeleteUserParams) (int64, 
 }
 
 const getPrincipal = `-- name: GetPrincipal :one
-SELECT u.id, u.username, u.password_hash, u.role, u.farm_id, COALESCE(f.name, '')::text AS farm_name
+SELECT u.id, u.username, u.password_hash, u.role, u.farm_id, COALESCE(f.name, '')::text AS farm_name, u.telegram_chat_id
 FROM users u
 LEFT JOIN farms f ON f.id = u.farm_id
 WHERE u.username = $1
 `
 
 type GetPrincipalRow struct {
-	ID           int64  `json:"id"`
-	Username     string `json:"username"`
-	PasswordHash string `json:"password_hash"`
-	Role         string `json:"role"`
-	FarmID       *int64 `json:"farm_id"`
-	FarmName     string `json:"farm_name"`
+	ID             int64  `json:"id"`
+	Username       string `json:"username"`
+	PasswordHash   string `json:"password_hash"`
+	Role           string `json:"role"`
+	FarmID         *int64 `json:"farm_id"`
+	FarmName       string `json:"farm_name"`
+	TelegramChatID *int64 `json:"telegram_chat_id"`
 }
 
 // The logged-in user plus its farm (NULL for superadmins, who see every farm).
@@ -93,6 +94,7 @@ func (q *Queries) GetPrincipal(ctx context.Context, username string) (GetPrincip
 		&i.Role,
 		&i.FarmID,
 		&i.FarmName,
+		&i.TelegramChatID,
 	)
 	return i, err
 }
@@ -154,6 +156,23 @@ func (q *Queries) SetUserPassword(ctx context.Context, arg SetUserPasswordParams
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const setUserTelegram = `-- name: SetUserTelegram :one
+UPDATE users SET telegram_chat_id = $1 WHERE id = $2 RETURNING username
+`
+
+type SetUserTelegramParams struct {
+	ChatID *int64 `json:"chat_id"`
+	ID     int64  `json:"id"`
+}
+
+// chat_id NULL unlinks.
+func (q *Queries) SetUserTelegram(ctx context.Context, arg SetUserTelegramParams) (string, error) {
+	row := q.db.QueryRow(ctx, setUserTelegram, arg.ChatID, arg.ID)
+	var username string
+	err := row.Scan(&username)
+	return username, err
 }
 
 const upsertUser = `-- name: UpsertUser :exec

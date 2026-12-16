@@ -67,6 +67,8 @@ ENV
 )
 fi
 grep -q '^DEMO_PASS=' .env || echo "DEMO_PASS=$(openssl rand -hex 8)" >> .env
+# Shared Telegram alert bot: paste the @BotFather token here, then restart ferti (empty = off).
+grep -q '^TELEGRAM_BOT_TOKEN=' .env || echo 'TELEGRAM_BOT_TOKEN=' >> .env
 set -a; . ./.env; set +a
 
 # TimescaleDB must be preloaded: the one time it is added, Postgres restarts (every DB on it, a few seconds).

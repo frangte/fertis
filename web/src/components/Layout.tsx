@@ -63,7 +63,7 @@ export function Layout() {
       <nav className="fixed inset-x-0 bottom-0 z-20 grid auto-cols-fr grid-flow-col border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden">
         {nav.map((n) => (
           <NavLink key={n.to} to={n.to} end={n.to === '/'}
-            className={({ isActive }) => `group flex min-h-16 flex-col items-center justify-center gap-1 text-xs ${isActive ? 'active font-semibold text-emerald-800' : 'text-slate-500'}`}>
+            className={({ isActive }) => `group flex min-h-16 flex-col items-center justify-start gap-1 px-0.5 pt-2 text-center text-xs leading-tight ${isActive ? 'active font-semibold text-emerald-800' : 'text-slate-500'}`}>
             <span className="relative rounded-full px-4 py-1 group-[.active]:bg-emerald-100">
               <Icon name={n.icon} />
               {n.key === 'alarms' && openCount > 0 && <span className="absolute -right-1 -top-1.5"><Count n={openCount} /></span>}

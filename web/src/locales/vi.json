@@ -5,9 +5,9 @@
   },
   "nav": {
     "overview": "Tổng quan",
-    "schedule": "Lịch",
-    "recipes": "Công thức",
-    "jobs": "Lịch sử",
+    "schedule": "Lịch tưới",
+    "recipes": "Công thức tưới",
+    "jobs": "Nhật ký hoạt động",
     "alarms": "Cảnh báo",
     "logout": "Đăng xuất",
     "clusterDetail": "Chi tiết cụm",
@@ -232,24 +232,6 @@
   },
   "config": {
     "title": "Cấu hình cụm",
-    "circ": {
-      "title": "Tuần hoàn",
-      "hint": "Khi cụm rảnh: chạy công thức lần lượt cho từng nhà màng đang bật, mỗi nhà xong thì nghỉ rồi tới lượt lại. Lịch châm được ưu tiên. Thiết bị tự chạy, kể cả khi mất mạng.",
-      "perGh": "Từng nhà màng",
-      "perGhHint": "“Riêng”: nhà dùng thời gian nghỉ và khung giờ của nó thay cho của cụm. Các nhà dùng chung một bơm nên thời gian nghỉ thực tế có thể dài hơn số cài.",
-      "mode": {
-        "cluster": "Theo cụm",
-        "custom": "Riêng",
-        "off": "Không tuần hoàn"
-      },
-      "enabled": "Bật tuần hoàn",
-      "recipe": "Công thức mỗi lượt",
-      "run": "chạy {{m}} phút",
-      "rest": "Nghỉ mỗi nhà (phút)",
-      "allDay": "Cả ngày",
-      "from": "Từ",
-      "to": "Đến"
-    },
     "clusterName": "Tên cụm",
     "thresholds": "Ngưỡng an toàn",
     "greenhouses": "Nhà màng",
@@ -304,7 +286,7 @@
     "pairShort": "Cặp {{n}}"
   },
   "schedule": {
-    "title": "Lịch châm",
+    "title": "Lịch tưới",
     "week": "Lịch tuần",
     "add": "Thêm lịch",
     "edit": "Sửa lịch",
@@ -327,17 +309,28 @@
     "overlap": "{{who}}: trùng giờ {{at}}{{detail}}",
     "shiftedShort": "dời từ {{from}}",
     "everyDay": "Hằng ngày",
-    "onceHint": "Lịch này chạy 1 lần mỗi ngày đã chọn, đúng giờ bắt đầu. Muốn phun lặp lại nhiều lần trong ngày (vd phun rồi nghỉ 25 phút, từ 06:00 đến 16:00), dùng Tuần hoàn của cụm.",
-    "circ": {
-      "title": "Tuần hoàn: phun lặp lại trong ngày",
-      "none": "Chưa cụm nào bật tuần hoàn. Muốn phun lặp lại nhiều lần trong ngày, mở cụm → Cấu hình cụm → Tuần hoàn.",
-      "rest": "nghỉ {{m}} phút",
-      "perDay": "≈ {{n}} lần/ngày",
-      "open": "Mở Tuần hoàn của cụm →"
-    }
+    "allGreenhouses": "Tất cả nhà màng",
+    "runsPerDay": "{{n}} lần/ngày",
+    "until": "đến {{d}}",
+    "expired": "Hết hạn",
+    "steps": "Các bước",
+    "step": {
+      "schedule": "Lịch",
+      "times": "Giờ bơm",
+      "preview": "Xem trước"
+    },
+    "back": "Quay lại",
+    "next": "Tiếp",
+    "badRange": "Ngày kết thúc phải sau ngày bắt đầu.",
+    "runs": "Số lần/ngày",
+    "endTime": "Giờ kết thúc",
+    "endAfterStart": "Giờ kết thúc phải sau giờ bắt đầu.",
+    "everyHM": "≈ mỗi {{h}} giờ {{m}} phút",
+    "everyH": "≈ mỗi {{h}} giờ",
+    "everyM": "≈ mỗi {{m}} phút"
   },
   "recipes": {
-    "title": "Công thức",
+    "title": "Công thức tưới",
     "add": "Thêm công thức",
     "edit": "Sửa công thức",
     "name": "Tên",
@@ -358,7 +351,7 @@
     "duration": "Thời lượng (giây)"
   },
   "jobs": {
-    "title": "Lịch sử tưới",
+    "title": "Nhật ký hoạt động",
     "cluster": "Cụm",
     "greenhouse": "Nhà màng",
     "state": "Trạng thái",
@@ -416,7 +409,8 @@
     "device_offline": "Thiết bị đang ngoại tuyến",
     "timeout": "Quá thời gian chờ",
     "internal": "Lỗi máy chủ",
-    "forbidden": "Bạn không có quyền làm việc này"
+    "forbidden": "Bạn không có quyền làm việc này",
+    "telegram_disabled": "Máy chủ chưa cấu hình bot Telegram (TELEGRAM_BOT_TOKEN)."
   },
   "admin": {
     "farm": "Trang trại",
@@ -434,14 +428,17 @@
     "newPassword": "Mật khẩu mới (≥ 8 ký tự)",
     "deleteConfirm": "Xóa tài khoản {{name}}?"
   },
-  "label": {
-    "title": "Label",
-    "manage": "Quản lý label",
-    "hint": "Label dùng để nhóm các cụm trong trang trại (vd \"Khu A\"). Xóa label thì các cụm của nó về nhóm \"Chưa gán label\".",
-    "name": "Tên label",
-    "add": "Thêm",
-    "empty": "Chưa có label nào.",
-    "none": "Chưa gán label"
+  "telegram": {
+    "title": "Cảnh báo Telegram",
+    "intro": "Bot @{{bot}} nhắn cho bạn mỗi khi trại có cảnh báo mới.",
+    "connect": "Kết nối Telegram",
+    "connectHint": "Bấm nút, Telegram sẽ mở bot. Bấm Start (Bắt đầu) là xong. Telegram chỉ cho bot nhắn người đã bấm Start.",
+    "waiting": "Đang chờ bạn bấm Start trong Telegram…",
+    "linked": "✅ Đã kết nối. Bot @{{bot}} sẽ nhắn cảnh báo mới của trại cho bạn.",
+    "linkedSuper": "✅ Đã kết nối. Bạn là quản trị Ferti nên nhận cảnh báo mới của mọi trại.",
+    "test": "Gửi thử",
+    "sent": "Đã gửi tin thử.",
+    "unlink": "Ngắt kết nối"
   },
   "product": {
     "title": "Sản phẩm",

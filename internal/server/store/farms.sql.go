@@ -51,6 +51,47 @@ func (q *Queries) GetFarm(ctx context.Context, id int64) (Farm, error) {
 	return i, err
 }
 
+const listAlarmTelegramChats = `-- name: ListAlarmTelegramChats :many
+SELECT u.telegram_chat_id::bigint AS chat_id, f.name AS farm_name, f.timezone, c.name AS cluster_name
+FROM clusters c
+JOIN farms f ON f.id = c.farm_id
+JOIN users u ON (u.farm_id = c.farm_id OR u.role = 'superadmin') AND u.telegram_chat_id IS NOT NULL
+WHERE c.id = $1
+`
+
+type ListAlarmTelegramChatsRow struct {
+	ChatID      int64  `json:"chat_id"`
+	FarmName    string `json:"farm_name"`
+	Timezone    string `json:"timezone"`
+	ClusterName string `json:"cluster_name"`
+}
+
+// Who gets a cluster's alarms on Telegram: its farm's linked users and every linked superadmin.
+func (q *Queries) ListAlarmTelegramChats(ctx context.Context, id int64) ([]ListAlarmTelegramChatsRow, error) {
+	rows, err := q.db.Query(ctx, listAlarmTelegramChats, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAlarmTelegramChatsRow{}
+	for rows.Next() {
+		var i ListAlarmTelegramChatsRow
+		if err := rows.Scan(
+			&i.ChatID,
+			&i.FarmName,
+			&i.Timezone,
+			&i.ClusterName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listFarms = `-- name: ListFarms :many
 SELECT id, name, address, timezone, created_at FROM farms ORDER BY id
 `

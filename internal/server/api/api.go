@@ -56,6 +56,9 @@ type Server struct {
 	Prov   *provision.Service
 	Hook   *emqxhook.Hook
 	Log    *slog.Logger
+
+	// Telegram is nil when the server has no TELEGRAM_BOT_TOKEN.
+	Telegram *alert.TelegramNotifier
 }
 
 func (s *Server) Routes() http.Handler {
@@ -74,6 +77,9 @@ func (s *Server) Routes() http.Handler {
 			r.Use(s.requireAuth)
 			// Every role (member included): read the farms in scope, ack alarms.
 			r.Get("/me", s.me)
+			r.Post("/me/telegram/link", s.telegramLink)
+			r.Post("/me/telegram/test", s.telegramTest)
+			r.Delete("/me/telegram", s.telegramUnlink)
 			r.Get("/ws", s.ws)
 			r.Get("/farms", s.listFarms)
 			r.Get("/farms/{id}/overview", s.overview)
@@ -106,6 +112,7 @@ func (s *Server) Routes() http.Handler {
 				r.Patch("/recipes/{id}", s.patchRecipe)
 				r.Delete("/recipes/{id}", s.deleteRecipe)
 				r.Post("/schedules", s.createSchedule)
+				r.Post("/schedules/preview", s.previewDraft)
 				r.Patch("/schedules/{id}", s.patchSchedule)
 				r.Delete("/schedules/{id}", s.deleteSchedule)
 				r.Get("/users", s.listUsers)
@@ -301,7 +308,12 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 	if p.FarmID != nil {
 		farm = map[string]any{"id": *p.FarmID, "name": p.FarmName}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"id": p.ID, "username": p.Username, "role": p.Role, "farm": farm})
+	bot := "" // the shared alert bot's @name; "" = Telegram is off on this server
+	if s.Telegram != nil {
+		bot = s.Telegram.Username()
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"id": p.ID, "username": p.Username, "role": p.Role, "farm": farm,
+		"telegram_bot": bot, "telegram_linked": p.TelegramChatID != nil})
 }
 
 // ws scopes the live stream to the user's farm (nil = superadmin, everything).
