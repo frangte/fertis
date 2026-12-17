@@ -21,6 +21,18 @@ export function spacing(start: string, end: string | null, runs: number): { h: n
   return { h: Math.floor(mins / 60), m: mins % 60 }
 }
 
+/** A day's run starts (HH:MM), like the server's RunStarts: start..end evenly, both included, rounded to the minute. [] when end is not after start. */
+export function runTimes(start: string, end: string | null, runs: number): string[] {
+  const s = toMin(start)
+  if (runs <= 1) return [`${pad(Math.floor(s / 60))}:${pad(s % 60)}`]
+  if (!end || toMin(end) <= s) return []
+  const span = toMin(end) - s, n = runs - 1
+  return Array.from({ length: runs }, (_, i) => {
+    const m = s + Math.floor((2 * span * i + n) / (2 * n))
+    return `${pad(Math.floor(m / 60))}:${pad(m % 60)}`
+  })
+}
+
 /** Preview window: max(valid_from 00:00, now) → min(valid_to + 1 day, from + 14 d); no valid_to = from + 7 d. */
 export function previewRange(validFrom: string | null, validTo: string | null, now = new Date()) {
   const from = validFrom && parseYmd(validFrom) > now ? parseYmd(validFrom) : now
