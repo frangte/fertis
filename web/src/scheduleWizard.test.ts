@@ -1,6 +1,20 @@
 import { describe, expect, it } from 'vitest'
 import type { PreviewJob } from './api/types'
-import { dateRange, defaultValidity, groupJobs, isoWeekday, previewRange, spacing, weekRange } from './scheduleWizard'
+import { dateRange, defaultValidity, groupJobs, isoWeekday, previewRange, runTimes, spacing, weekRange } from './scheduleWizard'
+
+describe('runTimes', () => {
+  it('lists every start like the server, rounded to the minute', () => {
+    expect(runTimes('06:00', '16:00', 5)).toEqual(['06:00', '08:30', '11:00', '13:30', '16:00'])
+    expect(runTimes('06:00', '07:00', 4)).toEqual(['06:00', '06:20', '06:40', '07:00'])
+    expect(runTimes('06:00', '06:05', 3)).toEqual(['06:00', '06:03', '06:05']) // 2.5 rounds half up, as (2·span·i+n)/(2n)
+  })
+  it('is one start for a single run, and empty for a bad span', () => {
+    expect(runTimes('06:00:00', null, 1)).toEqual(['06:00'])
+    expect(runTimes('16:00', '06:00', 3)).toEqual([])
+    expect(runTimes('06:00', null, 3)).toEqual([])
+  })
+})
+
 
 const job = (id: string, gh: number, start: string, draft = true) => ({ id, greenhouse_id: gh, start_at: start, draft }) as unknown as PreviewJob
 
