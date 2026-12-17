@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { PreviewJob } from './api/types'
-import { dateRange, defaultValidity, groupDraft, isoWeekday, previewRange, spacing } from './scheduleWizard'
+import { dateRange, defaultValidity, groupJobs, isoWeekday, previewRange, spacing, weekRange } from './scheduleWizard'
 
-const job = (id: string, gh: number, start: string, draft = true) => ({ id, greenhouse_no: gh, start_at: start, draft }) as unknown as PreviewJob
+const job = (id: string, gh: number, start: string, draft = true) => ({ id, greenhouse_id: gh, start_at: start, draft }) as unknown as PreviewJob
 
 describe('spacing', () => {
   it('splits start..end evenly', () => {
@@ -45,13 +45,21 @@ it('dateRange lists local dates', () => {
 
 it('isoWeekday', () => { expect(isoWeekday('2026-12-14')).toBe(1); expect(isoWeekday('2026-12-20')).toBe(7) })
 
-it('groupDraft keeps only draft jobs, by greenhouse then date, sorted', () => {
-  const g = groupDraft([
+it('groupJobs groups by greenhouse then date, sorted; draftOnly drops saved jobs', () => {
+  const items = [
     job('b', 2, new Date(2026, 11, 16, 8).toISOString()),
     job('a', 2, new Date(2026, 11, 16, 6).toISOString()),
     job('c', 1, new Date(2026, 11, 17, 6).toISOString()),
     job('x', 1, new Date(2026, 11, 17, 7).toISOString(), false),
-  ])
+  ]
+  const g = groupJobs(items, true)
   expect(g.get(2)!.get('2026-12-16')!.map((j) => j.id)).toEqual(['a', 'b'])
   expect(g.get(1)!.get('2026-12-17')!.map((j) => j.id)).toEqual(['c'])
+  expect(groupJobs(items).get(1)!.get('2026-12-17')!.map((j) => j.id)).toEqual(['c', 'x'])
+})
+
+it('weekRange is today 00:00 → 7 days later, local', () => {
+  const w = weekRange(new Date(2026, 11, 16, 15, 30))
+  expect(dateRange(w.from, w.to)).toEqual(['2026-12-16', '2026-12-17', '2026-12-18', '2026-12-19', '2026-12-20', '2026-12-21', '2026-12-22'])
+  expect(new Date(w.from).getHours()).toBe(0)
 })

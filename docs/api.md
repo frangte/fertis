@@ -103,7 +103,7 @@ type TelemetryPoint = { ts: string; seq: number|null /* null for bucketed */; pr
 | GET/PATCH/DELETE | `/recipes/{id}` | | `Recipe` / `204` (`409` if jobs reference it) |
 | GET/POST | `/schedules` | `?cluster_id` or `?farm_id` / Schedule without id | list / `Schedule` |
 | GET/PATCH/DELETE | `/schedules/{id}` | | |
-| GET | `/schedules/preview` | `?farm_id&from&to` (default now → +48 h) | `{items: (Job & {conflict?: string; end_at: string})[], warnings: {job_id, kind: "shifted"|"overlap", message}[]}`. Same algorithm as the scheduler, so it includes pump-limit shifts. `end_at` = start_at + estimated duration. |
+| GET | `/schedules/preview` | `?farm_id&from&to` (default now → +48 h) | `{items: (Job & {conflict?: string; end_at: string})[], warnings: {job_id, kind: "shifted"|"overlap", message}[]}`. Same algorithm as the scheduler, so it includes pump-limit shifts. `conflict` (and a warning) only when another schedule or a running job is in the way: the greenhouses of one "all greenhouses" run waiting for each other are `shifted` without a conflict. `end_at` = start_at + estimated duration. |
 | POST | `/schedules/preview` | admin; `{schedule: Schedule without id, replace_id?: number, from, to}` (RFC3339, range ≤ 14 days) — the unsaved schedule is validated like POST `/schedules`, then planned with the farm's other schedules (`replace_id`, the one being edited, is left out). Nothing is stored. | same as GET; the draft's occurrences carry `draft: true` |
 | GET | `/jobs` | `?cluster_id&greenhouse_id&state&from&to&limit` | `{items: Job[]}` |
 | GET | `/jobs/{id}` | – | `{job: Job, steps: {step, ts}[], events: Event[], telemetry: TelemetryPoint[]}` (raw points inside [started_at−30 s, ended_at+30 s]) |

@@ -39,14 +39,20 @@ export function dateRange(fromIso: string, toIso: string): string[] {
   return out
 }
 
-/** The draft's own occurrences, grouped greenhouse no → date → jobs sorted by start. */
-export function groupDraft(items: PreviewJob[]): Map<number, Map<string, PreviewJob[]>> {
+/** Calendar week: today 00:00 local → 7 days later. */
+export function weekRange(now = new Date()) {
+  const from = parseYmd(ymd(now))
+  return { from: from.toISOString(), to: addDays(from, 7).toISOString() }
+}
+
+/** Jobs grouped greenhouse id → date → jobs sorted by start; draftOnly keeps just the draft's own occurrences. */
+export function groupJobs(items: PreviewJob[], draftOnly = false): Map<number, Map<string, PreviewJob[]>> {
   const out = new Map<number, Map<string, PreviewJob[]>>()
-  for (const j of [...items].filter((x) => x.draft).sort((a, b) => a.start_at.localeCompare(b.start_at))) {
-    const byDate = out.get(j.greenhouse_no) ?? new Map<string, PreviewJob[]>()
+  for (const j of [...items].filter((x) => !draftOnly || x.draft).sort((a, b) => a.start_at.localeCompare(b.start_at))) {
+    const byDate = out.get(j.greenhouse_id) ?? new Map<string, PreviewJob[]>()
     const k = localDate(j.start_at)
     byDate.set(k, [...(byDate.get(k) ?? []), j])
-    out.set(j.greenhouse_no, byDate)
+    out.set(j.greenhouse_id, byDate)
   }
   return out
 }

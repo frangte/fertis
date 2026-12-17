@@ -165,12 +165,19 @@ func TestRepeatingOccurrences(t *testing.T) {
 	if len(ids) != 5 {
 		t.Error("job ids not unique")
 	}
-	// an "all greenhouses" schedule is one def per greenhouse: they share the pump, back to back
+	// an "all greenhouses" schedule is one def per greenhouse: they share the pump, back to back,
+	// and waiting for a sibling is not a conflict; another schedule in the way still is
 	d2 := d
 	d2.GreenhouseNo, d2.GreenhouseID, d2.Runs, d2.EndTime = 2, 12, 1, 0
 	d.Runs, d.EndTime = 1, 0
 	p := Plan(Input{From: now, To: now.Add(24 * time.Hour), Loc: hcm, Defs: []Def{d, d2}})
-	if len(p) != 2 || p[1].Conflict != ConflictCluster || !p[1].Start.Equal(p[0].Start.Add(113*time.Second)) {
+	if len(p) != 2 || p[1].Conflict != "" || !p[1].Start.Equal(p[0].Start.Add(113*time.Second)) {
+		t.Errorf("%+v", p)
+	}
+	d3 := d2
+	d3.ScheduleID, d3.GreenhouseNo, d3.GreenhouseID = d.ScheduleID+1, 3, 13
+	p = Plan(Input{From: now, To: now.Add(24 * time.Hour), Loc: hcm, Defs: []Def{d, d2, d3}})
+	if len(p) != 3 || p[2].Conflict != ConflictCluster || !p[2].Start.Equal(p[0].Start.Add(2*113*time.Second)) {
 		t.Errorf("%+v", p)
 	}
 }

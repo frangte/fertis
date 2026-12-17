@@ -97,7 +97,7 @@ export const api = {
   createSchedule: (s: Omit<Schedule, 'id'>) => req<Schedule>('POST', '/schedules', s),
   updateSchedule: (id: number, s: Partial<Schedule>) => req<Schedule>('PATCH', `/schedules/${id}`, s),
   deleteSchedule: (id: number) => req<void>('DELETE', `/schedules/${id}`),
-  preview: (farmId: number) => req<Preview>('GET', `/schedules/preview${qs({ farm_id: farmId })}`),
+  preview: (farmId: number, range?: { from: string; to: string }) => req<Preview>('GET', `/schedules/preview${qs({ farm_id: farmId, ...range })}`),
   /** Plans the unsaved schedule with the farm's others (replace_id: the one being edited is left out). */
   previewDraft: (b: DraftPreviewBody) => req<Preview>('POST', '/schedules/preview', b),
 

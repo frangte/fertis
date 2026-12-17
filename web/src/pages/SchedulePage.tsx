@@ -2,18 +2,17 @@ import { useMemo, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { api } from '../api/client'
-import type { Cluster, Recipe, Schedule } from '../api/types'
+import type { Cluster, PreviewJob, Recipe, Schedule } from '../api/types'
 import { FarmSelect, useFarm } from '../components/FarmSelect'
 import { Dialog } from '../components/Dialog'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { useMe } from '../components/useMe'
-import { JobStateBadge } from '../components/Badge'
-import { dayHm, errorText, hm } from '../format'
+import { dayHm, errorText } from '../format'
 import { warningText } from '../scheduleWarnings'
 import { useSubscription } from '../live/ws'
 import { ScheduleCalendar } from '../components/ScheduleCalendar'
 import { NumberInput } from '../components/NumberInput'
-import { dateRange, defaultValidity, groupDraft, isoWeekday, previewRange, spacing, ymd } from '../scheduleWizard'
+import { dateRange, defaultValidity, groupJobs, isoWeekday, previewRange, spacing, weekRange, ymd } from '../scheduleWizard'
 
 const DAYS = [1, 2, 3, 4, 5, 6, 7]
 const hhmm = (s: string) => s.slice(0, 5) // server may send HH:MM:SS
@@ -51,16 +50,19 @@ export function SchedulePage() {
       </div>
       <FarmSelect />
 
-      <section className="card space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-semibold">{t('schedule.week')}</h2>
-          {clusters.length > 1 && (
+      {fid && (
+        <WeekSection farmId={fid} clusters={clusters.filter((c) => !onlyCluster || c.id === onlyCluster)}
+          onPick={canWrite ? (j) => { const s = schedules.data?.items.find((x) => x.id === j.schedule_id); if (s) setEditing(s) } : undefined}
+          filter={clusters.length > 1 && (
             <select aria-label={t('schedule.cluster')} className="input w-auto" value={onlyCluster} onChange={(e) => setOnlyCluster(Number(e.target.value))}>
               <option value={0}>{t('schedule.cluster')}: {t('common.all')}</option>
               {clusters.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
-          )}
-        </div>
+          )} />
+      )}
+
+      <section className="card space-y-3">
+        <h2 className="font-semibold">{t('schedule.list')}</h2>
         {schedules.isError && <p role="alert" className="text-sm text-red-600">{errorText(t, schedules.error)}</p>}
         {ov.isSuccess && !clusters.length && <p className="text-slate-500">{t('schedule.noClusters')}</p>}
         {schedules.isSuccess && !list.length && clusters.length > 0 && <p className="text-slate-500">{t('schedule.empty')}</p>}
@@ -87,27 +89,36 @@ export function SchedulePage() {
         </ul>
       </section>
 
-      {fid && <PreviewSection farmId={fid} clusters={clusters} recipeById={recipeById} />}
 
       <ScheduleDialog schedule={editing} clusters={clusters} recipes={recipes.data?.items ?? []} onClose={() => setEditing(null)} />
     </div>
   )
 }
 
-function PreviewSection({ farmId, clusters, recipeById }: { farmId: number; clusters: Cluster[]; recipeById: Map<number, Recipe> }) {
+/** This week as a calendar: today → +6 days, one tab per greenhouse; past runs show how they went. */
+function WeekSection({ farmId, clusters, onPick, filter }: { farmId: number; clusters: Cluster[]; onPick?: (j: PreviewJob) => void; filter: React.ReactNode }) {
   const { t } = useTranslation()
-  const q = useQuery({ queryKey: ['preview', farmId], queryFn: () => api.preview(farmId), refetchInterval: 60_000 })
-  const items = useMemo(() => [...(q.data?.items ?? [])].sort((a, b) => a.start_at.localeCompare(b.start_at)), [q.data])
+  const range = weekRange() // same strings all day, so the query key is stable
+  const q = useQuery({ queryKey: ['preview', farmId, range.from], queryFn: () => api.preview(farmId, range), refetchInterval: 60_000 })
+  const items = q.data?.items ?? []
   const byId = new Map(items.map((j) => [j.id, j]))
   const who = (clusterId: number, ghNo: number) => {
     const c = clusters.find((x) => x.id === clusterId)
     return `${c?.name ?? `#${clusterId}`} / ${c?.greenhouses.find((g) => g.no === ghNo)?.name ?? `#${ghNo}`}`
   }
+  const tabs = clusters.flatMap((c) => c.greenhouses.filter((g) => g.enabled).map((g) => ({ id: g.id, name: g.name, cluster: c.name })))
+  const dup = new Set(tabs.map((g) => g.name)).size < tabs.length // same name in two clusters: say which
+  const ghs = tabs.map((g) => ({ id: g.id, name: dup ? `${g.cluster} · ${g.name}` : g.name }))
+  const jobs = useMemo(() => groupJobs(q.data?.items ?? []), [q.data])
+  const dates = dateRange(range.from, range.to)
 
   return (
     <section className="card space-y-3">
-      <h2 className="font-semibold">{t('schedule.preview')}</h2>
-      {q.isError && <p className="text-sm text-red-600">{errorText(t, q.error)}</p>}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-semibold">{t('schedule.week')}</h2>
+        {filter}
+      </div>
+      {q.isError && <p role="alert" className="text-sm text-red-600">{errorText(t, q.error)}</p>}
       {!!q.data?.warnings.length && (
         <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3">
           <h3 className="mb-1 text-sm font-semibold text-amber-900">⚠ {t('schedule.warnings')}</h3>
@@ -121,21 +132,7 @@ function PreviewSection({ farmId, clusters, recipeById }: { farmId: number; clus
         </div>
       )}
       {q.isSuccess && !items.length && <p className="text-sm text-slate-500">{t('schedule.previewEmpty')}</p>}
-      <ul className="divide-y divide-slate-100">
-        {items.map((j) => (
-          <li key={j.id} className={`flex items-start gap-3 py-3 ${j.conflict ? '-mx-4 bg-amber-50 px-4' : ''}`}>
-            <span className="w-20 shrink-0 font-semibold tabular-nums">
-              {dayHm(j.start_at)}
-              {j.shifted && <span className="block text-xs font-normal text-amber-700">{t('schedule.shiftedShort', { from: hm(j.planned_start_at) })}</span>}
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block font-medium">{who(j.cluster_id, j.greenhouse_no)}</span>
-              <span className="block text-sm text-slate-500">{recipeById.get(j.recipe_id)?.name ?? `#${j.recipe_id}`}</span>
-            </span>
-            <JobStateBadge state={j.state} />
-          </li>
-        ))}
-      </ul>
+      {q.isSuccess && <ScheduleCalendar greenhouses={ghs} dates={dates} jobs={jobs} onPick={onPick} />}
     </section>
   )
 }
@@ -309,7 +306,7 @@ function ScheduleDialog({ schedule, clusters, recipes, onClose }: { schedule: Sc
                   </ul>
                 </div>
               )}
-              {pv.isSuccess && <ScheduleCalendar key={`${d.cluster_id}-${d.greenhouse_id}`} greenhouses={ghs} dates={dates} runsOn={runsOn} jobs={groupDraft(pv.data.items)} />}
+              {pv.isSuccess && <ScheduleCalendar key={`${d.cluster_id}-${d.greenhouse_id}`} greenhouses={ghs} dates={dates} runsOn={runsOn} jobs={groupJobs(pv.data.items, true)} />}
             </div>
           )}
 

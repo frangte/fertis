@@ -12,7 +12,7 @@ const mkCluster = (id: number, dev: string, n = 5): Cluster => ({
 })
 const clusters: Cluster[] = [mkCluster(1, 'sim-001'), mkCluster(2, 'sim-002')]
 const recipes: Recipe[] = [{ id: 1, farm_id: 1, name: 'Rau lá', dosing_pair: 3, pre_s: 60, dose_s: 300, flush_s: 120, ec_min: null, ec_max: null, ph_min: null, ph_max: null, stop_on_ec: false }]
-const schedules: Schedule[] = []
+const schedules: Schedule[] = [{ id: 1, cluster_id: 1, greenhouse_id: null, recipe_id: 1, start_time: '06:00', end_time: '16:00', runs: 5, days_of_week: [1, 2, 3, 4, 5, 6, 7], valid_from: null, valid_to: null, enabled: true }]
 const RUN_MS = 8 * 60_000 // mock run length; greenhouses of an "all" schedule go back to back
 /** Draft occurrences like the real planner: runs spread start..end, one greenhouse after another. */
 const draftJobs = (s: Omit<Schedule, 'id'>, from: number, to: number): PreviewJob[] => {
@@ -79,7 +79,12 @@ window.fetch = async (input, init) => {
   if (p === '/recipes') return json({ items: recipes })
   if (p === '/schedules' && m === 'GET') return json({ items: schedules })
   if (p === '/schedules' && m === 'POST') { const x = { id: schedules.length + 1, ...body }; schedules.push(x); return json(x) }
-  if (p === '/schedules/preview' && m === 'GET') return json({ items: [], warnings: [] })
+  if (p === '/schedules/preview' && m === 'GET') {
+    const from = Date.parse(url.searchParams.get('from') ?? '') || Date.now(), to = Date.parse(url.searchParams.get('to') ?? '') || from + 48 * 3600_000
+    const items = schedules.filter((s) => s.enabled).flatMap((s) => draftJobs(s, from, to).map((j): PreviewJob => ({
+      ...j, id: `${s.id}-${j.id}`, schedule_id: s.id, draft: false, state: Date.parse(j.end_at) < Date.now() ? (j.greenhouse_no === 3 ? 'missed' : 'done') : 'planned' })))
+    return json({ items, warnings: [] })
+  }
   if (p === '/schedules/preview' && m === 'POST') return json({ items: draftJobs(body.schedule, Date.parse(body.from), Date.parse(body.to)), warnings: [] })
   r = p.match(/^\/schedules\/(\d+)$/)
   if (r && m === 'PATCH') { const x = schedules.find((y) => y.id === +r![1])!; Object.assign(x, body); return json(x) }
