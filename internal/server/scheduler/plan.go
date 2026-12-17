@@ -36,6 +36,7 @@ type Busy struct {
 	JobID      string
 	ClusterID  int64
 	Start, End time.Time
+	Run        string // schedule + planned time; the greenhouses of one "all greenhouses" run share it
 }
 
 type Input struct {
@@ -125,34 +126,41 @@ func Plan(in Input) []Placement {
 	for i := range out {
 		p := &out[i]
 		t := p.Planned
+		run := fmt.Sprintf("%d@%d", p.ScheduleID, p.Planned.Unix())
 		for {
-			next, ok := fits(busy, t, p.Duration, p.ClusterID)
+			next, ok, other := fits(busy, t, p.Duration, p.ClusterID, run)
 			if ok {
 				break
 			}
-			p.Conflict = ConflictCluster
+			if other { // waiting for a sibling greenhouse of the same run is the plan, not a conflict
+				p.Conflict = ConflictCluster
+			}
 			t = next // strictly later: every overlapping slot ends after t
 		}
-		if p.Conflict != "" {
+		if !t.Equal(p.Planned) {
 			t = ceilSecond(t)
 		}
 		p.Start = t
-		busy = append(busy, Busy{JobID: p.JobID, ClusterID: p.ClusterID, Start: t, End: t.Add(p.Duration)})
+		busy = append(busy, Busy{JobID: p.JobID, ClusterID: p.ClusterID, Start: t, End: t.Add(p.Duration), Run: run})
 	}
 	return out
 }
 
 // fits reports whether [t, t+d) is free on the cluster; if not, next is the
-// earliest end among the cluster's overlapping slots.
-func fits(busy []Busy, t time.Time, d time.Duration, cluster int64) (next time.Time, ok bool) {
+// earliest end among the cluster's overlapping slots, and other is true when
+// one of them is not from the given run.
+func fits(busy []Busy, t time.Time, d time.Duration, cluster int64, run string) (next time.Time, ok, other bool) {
 	end := t.Add(d)
 	ok = true
 	for _, b := range busy {
-		if b.ClusterID == cluster && b.Start.Before(end) && t.Before(b.End) && (ok || b.End.Before(next)) {
-			next, ok = b.End, false
+		if b.ClusterID == cluster && b.Start.Before(end) && t.Before(b.End) {
+			other = other || b.Run == "" || b.Run != run
+			if ok || b.End.Before(next) {
+				next, ok = b.End, false
+			}
 		}
 	}
-	return next, ok
+	return next, ok, other
 }
 
 func ceilSecond(t time.Time) time.Time {

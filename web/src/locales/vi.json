@@ -302,8 +302,7 @@
     "empty": "Chưa có lịch nào.",
     "noClusters": "Trang trại chưa có cụm nhà màng nào. Liên hệ nhà cung cấp để cài đặt nhà màng.",
     "disabled": "tắt",
-    "preview": "Sắp chạy trong 48 giờ tới",
-    "previewEmpty": "Không có lần tưới nào trong 48 giờ tới.",
+    "previewEmpty": "Không có lần tưới nào trong 7 ngày tới.",
     "synced": "đã đồng bộ",
     "warnings": "Cảnh báo lịch",
     "overlap": "{{who}}: trùng giờ {{at}}{{detail}}",
@@ -327,7 +326,8 @@
     "endAfterStart": "Giờ kết thúc phải sau giờ bắt đầu.",
     "everyHM": "≈ mỗi {{h}} giờ {{m}} phút",
     "everyH": "≈ mỗi {{h}} giờ",
-    "everyM": "≈ mỗi {{m}} phút"
+    "everyM": "≈ mỗi {{m}} phút",
+    "list": "Danh sách lịch"
   },
   "recipes": {
     "title": "Công thức tưới",
