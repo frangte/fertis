@@ -187,7 +187,8 @@ function GhStarts({ day, ghs }: { day: RunDay; ghs: Cluster['greenhouses'] }) {
                   return (
                     <td key={g.id} className="px-1 py-0.5">
                       <span className={`inline-block px-1.5 py-0.5 font-semibold ${cls}`}>
-                        {hm(j.started_at ?? j.start_at)}{over && <span className="sr-only"> · {t(`jobState.${j.state}`, j.state)}</span>}
+                        {/* ~ = not started yet and pushed back: it starts as soon as the one before really ends */}
+                        {!j.started_at && j.shifted && '~'}{hm(j.started_at ?? j.start_at)}{over && <span className="sr-only"> · {t(`jobState.${j.state}`, j.state)}</span>}
                       </span>
                     </td>
                   )
@@ -197,6 +198,7 @@ function GhStarts({ day, ghs }: { day: RunDay; ghs: Cluster['greenhouses'] }) {
           </tbody>
         </table>
       </div>
+      <p className="mt-1 text-xs text-slate-500">{t('schedule.chainHint')}</p>
     </div>
   )
 }

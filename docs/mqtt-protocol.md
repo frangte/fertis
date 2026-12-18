@@ -98,6 +98,8 @@ Every command is acked exactly once: `{"seq":..,"cmd_id":"c-8812","ok":true,"dev
 ```
 `ec_min..stop_on_ec` are optional extensions (recipe thresholds the device needs for the EC/pH interlock).
 
+`earliest_at` (optional, before `start_at`): the server pushed the job back behind another one on the same pump (the next greenhouse of an "all greenhouses" run, or another schedule), so `start_at` is only its estimate. The device starts it from `earliest_at` as soon as it can (idle, pressure idle), taking due jobs in list order (the server sends them by `start_at`). The 5-min start grace still counts from `start_at`. An `earliest_at` that came while the device was off is ignored (the job keeps `start_at`). Older firmware ignores the field and waits for `start_at`.
+
 Plain water: `dosing_pair:0` with `dose_s:0, flush_s:0` and `pre_s` > 0 (the watering time). Steps are `PRECHECK, OPEN_ZONE, PUMP_START, PRE_WATER, PUMP_STOP, CLOSE_ZONE`, and no pair ever opens. Any other mix with pair 0, or `dose_s:0` with a pair, is rejected with `bad_payload`. Firmware older than this rejects pair 0 with `invalid_pair`.
 
 `thresholds` beyond the spec's nine (all optional, defaults in `protocol.DefaultThresholds`): `p_idle_bar` 0.3, `t_stop_s` 10, `t_mismatch_ms` 1000, `t_overhead_s` 120, `ec_rise_min` 0.1, `sensor_lo_ma` 3.6, `sensor_hi_ma` 21.

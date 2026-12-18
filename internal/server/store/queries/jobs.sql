@@ -1,5 +1,5 @@
 -- name: ListJobsForSync :many
-SELECT j.id, j.start_at, j.state, g.no AS greenhouse_no, r.dosing_pair, r.pre_s, r.dose_s, r.flush_s,
+SELECT j.id, j.start_at, j.planned_start_at, j.state, g.no AS greenhouse_no, r.dosing_pair, r.pre_s, r.dose_s, r.flush_s,
        r.ec_min, r.ec_max, r.ph_min, r.ph_max, r.stop_on_ec
 FROM jobs j
 JOIN greenhouses g ON g.id = j.greenhouse_id

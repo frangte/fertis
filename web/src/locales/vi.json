@@ -294,6 +294,7 @@
     "pastHint": "Chạm vào một lần tưới để xem chi tiết.",
     "pastEmpty": "Chưa có lần tưới nào trong 7 ngày qua.",
     "ghStarts": "Giờ bắt đầu từng nhà · {{d}}",
+    "chainHint": "Nhà sau chạy ngay khi nhà trước tưới xong, theo thời gian thật của công thức. Giờ có dấu ~ là dự kiến, thường sẽ sớm hơn.",
     "today": "hôm nay",
     "runAt": "Lần tưới",
     "add": "Thêm lịch",

@@ -435,7 +435,7 @@ func (q *Queries) ListJobs(ctx context.Context, arg ListJobsParams) ([]ListJobsR
 }
 
 const listJobsForSync = `-- name: ListJobsForSync :many
-SELECT j.id, j.start_at, j.state, g.no AS greenhouse_no, r.dosing_pair, r.pre_s, r.dose_s, r.flush_s,
+SELECT j.id, j.start_at, j.planned_start_at, j.state, g.no AS greenhouse_no, r.dosing_pair, r.pre_s, r.dose_s, r.flush_s,
        r.ec_min, r.ec_max, r.ph_min, r.ph_max, r.stop_on_ec
 FROM jobs j
 JOIN greenhouses g ON g.id = j.greenhouse_id
@@ -449,19 +449,20 @@ ORDER BY j.start_at
 `
 
 type ListJobsForSyncRow struct {
-	ID           string    `json:"id"`
-	StartAt      time.Time `json:"start_at"`
-	State        string    `json:"state"`
-	GreenhouseNo int16     `json:"greenhouse_no"`
-	DosingPair   int16     `json:"dosing_pair"`
-	PreS         int32     `json:"pre_s"`
-	DoseS        int32     `json:"dose_s"`
-	FlushS       int32     `json:"flush_s"`
-	EcMin        *float64  `json:"ec_min"`
-	EcMax        *float64  `json:"ec_max"`
-	PhMin        *float64  `json:"ph_min"`
-	PhMax        *float64  `json:"ph_max"`
-	StopOnEc     bool      `json:"stop_on_ec"`
+	ID             string    `json:"id"`
+	StartAt        time.Time `json:"start_at"`
+	PlannedStartAt time.Time `json:"planned_start_at"`
+	State          string    `json:"state"`
+	GreenhouseNo   int16     `json:"greenhouse_no"`
+	DosingPair     int16     `json:"dosing_pair"`
+	PreS           int32     `json:"pre_s"`
+	DoseS          int32     `json:"dose_s"`
+	FlushS         int32     `json:"flush_s"`
+	EcMin          *float64  `json:"ec_min"`
+	EcMax          *float64  `json:"ec_max"`
+	PhMin          *float64  `json:"ph_min"`
+	PhMax          *float64  `json:"ph_max"`
+	StopOnEc       bool      `json:"stop_on_ec"`
 }
 
 func (q *Queries) ListJobsForSync(ctx context.Context, clusterID int64) ([]ListJobsForSyncRow, error) {
@@ -476,6 +477,7 @@ func (q *Queries) ListJobsForSync(ctx context.Context, clusterID int64) ([]ListJ
 		if err := rows.Scan(
 			&i.ID,
 			&i.StartAt,
+			&i.PlannedStartAt,
 			&i.State,
 			&i.GreenhouseNo,
 			&i.DosingPair,

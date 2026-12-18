@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -24,15 +25,17 @@ import (
 )
 
 type fakePub struct {
-	mu   sync.Mutex
-	cmds []protocol.Cmd
+	mu     sync.Mutex
+	cmds   []protocol.Cmd
+	topics []string
 }
 
-func (f *fakePub) Publish(_ string, _ byte, _ bool, b []byte) error {
+func (f *fakePub) Publish(topic string, _ byte, _ bool, b []byte) error {
 	var c protocol.Cmd
 	_ = json.Unmarshal(b, &c)
 	f.mu.Lock()
 	f.cmds = append(f.cmds, c)
+	f.topics = append(f.topics, topic)
 	f.mu.Unlock()
 	return nil
 }
@@ -48,6 +51,7 @@ type env struct {
 	ghs      [][]store.Greenhouse
 	recipe   store.Recipe
 	devices  []string
+	pub      *fakePub
 }
 
 // newEnv creates an isolated farm with n clusters (2 greenhouses each) and a 60 s recipe.
@@ -67,9 +71,10 @@ func newEnv(t *testing.T, n int) *env {
 	q := store.New(pool)
 	lv, hub := live.New(), ws.NewHub(log, nil)
 	bus := command.NewBus(q, hub, lv, log)
-	bus.Pub = &fakePub{}
+	pub := &fakePub{}
+	bus.Pub = pub
 	alerts := &alert.Service{Q: q, Live: lv, Log: log, Now: time.Now}
-	e := &env{t: t, ctx: ctx, q: q, alerts: alerts,
+	e := &env{t: t, ctx: ctx, q: q, alerts: alerts, pub: pub,
 		s: New(q, pool, lv, hub, &Syncer{Q: q, Bus: bus, Log: log}, alerts, log)}
 	e.farm, err = q.CreateFarm(ctx, store.CreateFarmParams{Name: "sched-test", Timezone: "Asia/Ho_Chi_Minh"})
 	must(t, err)
@@ -296,6 +301,32 @@ func TestPlanFarmDB(t *testing.T) {
 	must(t, e.s.planFarm(e.ctx, e.farm, nil))
 	if v(0) != 2 || v(2) != 2 {
 		t.Fatal("regeneration bumped versions")
+	}
+
+	// Only the pushed-back greenhouse gets earliest_at (its planned time): the device starts it when the pump frees up.
+	_, err = e.s.Syncer.SendSchedule(e.ctx, e.devices[0], 0)
+	must(t, err)
+	var sync protocol.Cmd // planFarm's own sends run in the background: take this device's last one
+	e.pub.mu.Lock()
+	for i, c := range e.pub.cmds {
+		if strings.Contains(e.pub.topics[i], e.devices[0]) && c.Type == protocol.CmdSyncSchedule {
+			sync = c
+		}
+	}
+	e.pub.mu.Unlock()
+	chained := 0
+	for _, j := range sync.Jobs {
+		if second := j.Greenhouse == int(e.ghs[0][1].No); (j.EarliestAt != nil) != second {
+			t.Fatalf("earliest_at only on the second greenhouse: %+v", j)
+		} else if second {
+			chained++
+			if j.StartAt.Sub(j.EarliestAt.Time) != EstimateDuration(10, 20, 7, protocol.Thresholds{}) {
+				t.Fatalf("earliest_at must be the run's planned time: %+v", j)
+			}
+		}
+	}
+	if chained == 0 {
+		t.Fatalf("no chained job sent: %+v", sync)
 	}
 
 	// Preview matches and warns about the overlap.

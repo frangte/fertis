@@ -160,3 +160,8 @@ One line each: decision — reason. Spec = docs/SPEC.md. Agents report theirs; t
 - A plain-water recipe is `dosing_pair = 0`, with `pre_s` as the watering time and `dose_s = flush_s = 0`. It is a recipe, not a separate command, so schedules, run-now and circulation work unchanged and the protocol gets no new field (00008 relaxes the CHECKs).
 - The device skips `DOSING`/`FLUSH`: `PRE_WATER` goes straight to `PUMP_STOP`. No EC/pH or "EC did not rise" checks, since those only run in `DOSING`.
 - Precheck still needs RS485 to E8 alive, to be sure every pair is off (the safer choice). A broken E8 therefore blocks plain watering too.
+
+## Greenhouses chain on real run time (2026-12-18)
+- The planner gives each greenhouse of a run a slot from the recipe's worst case (`pre+dose+flush` + valve/rise/stop + 30 s), but a run usually ends sooner (a 25 s recipe: 78 s slot, 30 s real), so greenhouses idled between runs and a fixed slot read as "+1 minute".
+- `ScheduleJob.earliest_at` = the job's planned time when the planner pushed it back. The device starts it as soon as the pump frees up, in list order, so each greenhouse follows the previous one's real end whatever the recipe. Chaining on the device keeps working offline and needs no round trip per greenhouse.
+- `start_at` stays the estimate: the planner still uses it for conflicts and the UI shows it as "~HH:MM". The 5-min grace still counts from it, so a late start is never later than before. A job that came due while the device was off keeps the boot rule.

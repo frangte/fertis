@@ -526,7 +526,7 @@ func (c *Controller) runSchedule() {
 		return
 	}
 	for _, j := range c.fl.Schedule {
-		if c.isDone(j.JobID) || j.StartAt == nil || j.StartAt.After(c.now) {
+		if c.isDone(j.JobID) || j.StartAt == nil || c.dueAt(j).After(c.now) {
 			continue
 		}
 		at := j.StartAt.Time
@@ -601,6 +601,16 @@ func (c *Controller) runCirculation() {
 // scheduleDueBy: a scheduled job not yet run starts at or before t.
 func (c *Controller) scheduleDueBy(t time.Time) bool {
 	return slices.ContainsFunc(c.fl.Schedule, func(j protocol.ScheduleJob) bool {
-		return j.StartAt != nil && !j.StartAt.After(t) && !c.isDone(j.JobID)
+		return j.StartAt != nil && !c.dueAt(j).After(t) && !c.isDone(j.JobID)
 	})
+}
+
+// dueAt: a job may start at earliest_at when the pump frees up early (jobs start in list
+// order, so greenhouses of one run follow each other as each really ends). One whose
+// earliest_at came while unpowered keeps its start_at, like the boot rule in runSchedule.
+func (c *Controller) dueAt(j protocol.ScheduleJob) time.Time {
+	if e := j.EarliestAt; e != nil && e.Before(j.StartAt.Time) && !e.Before(c.bootAt) {
+		return e.Time
+	}
+	return j.StartAt.Time
 }

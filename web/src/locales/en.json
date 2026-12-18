@@ -147,6 +147,7 @@
     "pastHint": "Tap a run to see its details.",
     "pastEmpty": "No runs in the last 7 days.",
     "ghStarts": "Start per greenhouse · {{d}}",
+    "chainHint": "Each greenhouse starts as soon as the one before really ends, however long its recipe takes. A ~ time is an estimate; it is usually earlier.",
     "today": "today",
     "runAt": "Run"
   },
