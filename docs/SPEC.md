@@ -284,7 +284,7 @@ Kịch bản chỉ thay đổi môi trường và lỗi; job được khởi ch�
 - `devices(id pk text, claim_state, model, fw_version, mqtt_password_hash, first_seen, last_seen, online)`
 - `clusters(id, farm_id, device_id unique, name, config_version, config jsonb, schedule_version)`
 - `greenhouses(id, cluster_id, no 1–5, name, enabled)`
-- `recipes(id, farm_id, name, dosing_pair 1–5, pre_s, dose_s, flush_s, ec_min, ec_max, ph_min, ph_max, stop_on_ec)`
+- `recipes(id, farm_id, name, dosing_pair 0–5 (0 = nước trắng, xem DECISIONS), pre_s, dose_s, flush_s, ec_min, ec_max, ph_min, ph_max, stop_on_ec)`
 - `schedules(id, cluster_id, greenhouse_id, recipe_id, start_time, days_of_week, valid_from, valid_to, enabled)`
 - `jobs(id pk text, schedule_id null, cluster_id, greenhouse_id, recipe_id, start_at, planned_start_at, state, step, started_at, ended_at, fault_code, source manual|schedule)`. Trạng thái: `planned → synced → running → done | failed | missed | interrupted | cancelled`.
 - `telemetry` (hypertable): `ts, received_at, device_id, seq, pressure_bar, pressure2_bar, ec, ph, water_temp_c, b8_relays, e8_relays, di, state, job_id, replayed`. Unique `(device_id, seq)` để gửi bù không bị trùng.

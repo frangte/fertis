@@ -118,7 +118,11 @@ func (c *Controller) precheck(j protocol.ScheduleJob) string {
 		return protocol.ReasonFaultLatched
 	case c.job != nil:
 		return protocol.ReasonBusy
-	case j.JobID == "" || j.DoseS <= 0 || j.PreS < 0 || j.FlushS < 0:
+	case j.JobID == "" || j.PreS < 0 || j.FlushS < 0:
+		return protocol.ReasonBadPayload
+	case j.DosingPair == 0 && (j.DoseS != 0 || j.FlushS != 0 || j.PreS == 0): // plain water: pre_s is the watering time
+		return protocol.ReasonBadPayload
+	case j.DosingPair != 0 && j.DoseS <= 0:
 		return protocol.ReasonBadPayload
 	}
 	gh := slices.IndexFunc(c.fl.Config.Greenhouses, func(g protocol.GreenhouseCfg) bool { return g.No == j.Greenhouse })
@@ -129,10 +133,11 @@ func (c *Controller) precheck(j protocol.ScheduleJob) string {
 		return protocol.ReasonGreenhouseDisabled
 	}
 	pr := slices.IndexFunc(c.fl.Config.DosingPairs, func(p protocol.DosingPairCfg) bool { return p.No == j.DosingPair })
+	water := j.DosingPair == 0
 	switch {
-	case j.DosingPair < 1 || j.DosingPair > 5 || pr < 0:
+	case !water && (j.DosingPair < 1 || j.DosingPair > 5 || pr < 0):
 		return protocol.ReasonInvalidPair
-	case !c.fl.Config.DosingPairs[pr].Enabled:
+	case !water && !c.fl.Config.DosingPairs[pr].Enabled:
 		return protocol.ReasonPairDisabled
 	case c.safetyInput() || c.in.di[hal.DIPumpAux]:
 		return protocol.ReasonSafetyInput
@@ -241,7 +246,9 @@ func (c *Controller) runJob() {
 		}
 		switch j.step {
 		case protocol.StatePreWater:
-			if el >= secs(j.PreS) {
+			if el >= secs(j.PreS) && j.DosingPair == 0 {
+				c.stepTo(protocol.StatePumpStop) // plain water never opens a pair
+			} else if el >= secs(j.PreS) {
 				c.stepTo(protocol.StateDosing)
 			}
 		case protocol.StateDosing:

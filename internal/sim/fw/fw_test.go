@@ -59,6 +59,33 @@ func TestStateMachineSteps(t *testing.T) {
 	})
 }
 
+// Plain water (pair 0): pump runs pre_s, no pair ever opens, no DOSING/FLUSH.
+func TestPlainWaterJob(t *testing.T) {
+	r := newRig(t)
+	if a := r.runNow(mkJob("w1", 2, 0, 10, 0, 0)); !a.OK {
+		t.Fatalf("run_now: %+v", a)
+	}
+	r.until(func() bool {
+		if slices.Contains(r.io.e8[hal.E8Pair1:hal.E8Pair1+5], true) {
+			t.Fatal("a dosing pair opened")
+		}
+		return r.c.job == nil
+	}, 60*time.Second, "job end")
+	if d := r.lastJobDone(); d.Result != protocol.JobDone {
+		t.Fatalf("%+v", d)
+	}
+	var got []protocol.State
+	for _, e := range r.events(protocol.EvJobStep) {
+		var d protocol.JobStepData
+		_ = json.Unmarshal(e.Data, &d)
+		got = append(got, d.Step)
+	}
+	want := []protocol.State{protocol.StatePrecheck, protocol.StateOpenZone, protocol.StatePumpStart, protocol.StatePreWater, protocol.StatePumpStop, protocol.StateCloseZone}
+	if !slices.Equal(got, want) {
+		t.Fatalf("steps %v", got)
+	}
+}
+
 func TestPrecheckRejects(t *testing.T) {
 	r := newRig(t)
 	cases := []struct {
@@ -66,8 +93,10 @@ func TestPrecheckRejects(t *testing.T) {
 		want string
 	}{
 		{mkJob("a", 6, 1, 1, 1, 1), protocol.ReasonInvalidGreenhouse},
-		{mkJob("b", 1, 0, 1, 1, 1), protocol.ReasonInvalidPair},
+		{mkJob("b", 1, 6, 1, 1, 1), protocol.ReasonInvalidPair},
 		{mkJob("c", 1, 1, 1, 0, 1), protocol.ReasonBadPayload},
+		{mkJob("c2", 1, 0, 1, 1, 0), protocol.ReasonBadPayload}, // plain water with a dose
+		{mkJob("c3", 1, 0, 0, 0, 0), protocol.ReasonBadPayload}, // plain water with no watering time
 	}
 	for _, tc := range cases {
 		if a := r.runNow(tc.j); a.OK || a.Reason != tc.want {

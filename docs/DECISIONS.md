@@ -155,3 +155,8 @@ One line each: decision — reason. Spec = docs/SPEC.md. Agents report theirs; t
 - New schedules default to valid today → +7 days (user's call); the list marks expired ones "Hết hạn".
 - Telegram: one shared Ferti bot (@fertis_smart_farm_bot), token in env `TELEGRAM_BOT_TOKEN` (never in the DB or browser). The bot messages people, not a farm chat id: Telegram lets a bot write only to someone who pressed Start, so each user taps "Kết nối Telegram" (a one-time `t.me/<bot>?start=<code>`, 10 min, in memory) and the server, long-polling `getUpdates`, stores `users.telegram_chat_id` (migration 00007; the per-farm chat id of 00006 is dropped). New alarms go to every linked user of the farm plus every linked superadmin. Only newly raised alarms are sent; labels come from `web/src/locales/vi.json` via `go:embed`. Only one process may poll a token: dev servers need their own bot.
 - Labels are hidden from the web UI only; the `labels` table and API stay.
+
+## Plain water (2026-12-18)
+- A plain-water recipe is `dosing_pair = 0`, with `pre_s` as the watering time and `dose_s = flush_s = 0`. It is a recipe, not a separate command, so schedules, run-now and circulation work unchanged and the protocol gets no new field (00008 relaxes the CHECKs).
+- The device skips `DOSING`/`FLUSH`: `PRE_WATER` goes straight to `PUMP_STOP`. No EC/pH or "EC did not rise" checks, since those only run in `DOSING`.
+- Precheck still needs RS485 to E8 alive, to be sure every pair is off (the safer choice). A broken E8 therefore blocks plain watering too.

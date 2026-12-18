@@ -125,9 +125,15 @@ func TestValidateRecipe(t *testing.T) {
 	if err := validateRecipe(&ok); err != nil || ok.Name != "Rau" {
 		t.Fatal(err, ok.Name)
 	}
+	water := model.Recipe{Name: "Nước", DosingPair: 0, PreS: 600, DoseS: 40, FlushS: 15, ECMin: f(1), StopOnEC: true}
+	if err := validateRecipe(&water); err != nil || water.DoseS != 0 || water.FlushS != 0 || water.ECMin != nil || water.StopOnEC {
+		t.Fatalf("plain water not normalized: %v %+v", err, water)
+	}
 	for _, bad := range []model.Recipe{
 		{Name: "", DosingPair: 1, DoseS: 1},
 		{Name: "x", DosingPair: 6, DoseS: 1},
+		{Name: "x", DosingPair: -1, DoseS: 1},
+		{Name: "x", DosingPair: 0, PreS: 0},
 		{Name: "x", DosingPair: 1, DoseS: 0},
 		{Name: "x", DosingPair: 1, DoseS: 1, PreS: -1},
 		{Name: "x", DosingPair: 1, DoseS: 1, ECMin: f(3), ECMax: f(2)},

@@ -34,6 +34,7 @@ type Cluster = { id: number; farm_id: number; device_id: string; label_id: numbe
 type DeviceConfig = /* protocol.DeviceConfig: config_version, greenhouses[], dosing_pairs[], floats, thresholds, telemetry */
 type Recipe = { id: number; farm_id: number; name: string; dosing_pair: number; pre_s: number; dose_s: number; flush_s: number;
                 ec_min: number|null; ec_max: number|null; ph_min: number|null; ph_max: number|null; stop_on_ec: boolean }
+/* dosing_pair 0 = plain water: pre_s (1..7200) is the watering time; the server zeroes dose_s/flush_s, clears EC/pH and stop_on_ec. */
 // runs > 1: starts spread evenly from start_time to end_time, both included (06:00–16:00 × 5 → 06:00 08:30 11:00 13:30 16:00),
 // rounded to the minute; end_time > start_time (same day) and null when runs = 1. greenhouse_id null = every enabled
 // greenhouse of the cluster; they share the pump, so the planner runs them back to back.

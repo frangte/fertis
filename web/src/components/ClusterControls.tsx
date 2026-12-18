@@ -6,6 +6,7 @@ import type { Cluster, LiveState } from '../api/types'
 import { Dialog } from './Dialog'
 import { ConfirmDialog } from './ConfirmDialog'
 import { CmdOutcome } from './CmdOutcome'
+import { pairText } from '../format'
 
 type Action = { kind: 'run_now'; gh: number; recipe: number } | { kind: 'stop' } | { kind: 'reset_fault' }
 
@@ -84,7 +85,7 @@ function RunNowDialog({ open, cluster, onClose, onRun }: { open: boolean; cluste
             ? <p className="text-sm text-amber-700">{t('control.noRecipe')}</p>
             : <select id="rn-r" className="input" value={recipeValue} onChange={(e) => setRecipe(Number(e.target.value))}>
                 {recipes.data?.items.map((r) => (
-                  <option key={r.id} value={r.id}>{r.name} · {t('io.pair', { n: r.dosing_pair })} · {r.pre_s}/{r.dose_s}/{r.flush_s}s</option>
+                  <option key={r.id} value={r.id}>{r.name} · {pairText(t, r.dosing_pair)} · {r.dosing_pair === 0 ? r.pre_s : `${r.pre_s}/${r.dose_s}/${r.flush_s}`}s</option>
                 ))}
               </select>}
         </div>
