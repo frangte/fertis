@@ -7,7 +7,7 @@ import { FarmSelect, useFarm } from '../components/FarmSelect'
 import { Dialog } from '../components/Dialog'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { useMe } from '../components/useMe'
-import { errorText } from '../format'
+import { errorText, pairText } from '../format'
 import { NumberInput } from '../components/NumberInput'
 
 type Draft = Omit<Recipe, 'id' | 'farm_id'>
@@ -47,10 +47,10 @@ export function Recipes() {
           <div key={r.id} className="card space-y-2">
             <div className="flex items-start justify-between gap-2">
               <h2 className="text-lg font-semibold leading-snug">{r.name}</h2>
-              <span className="pill bg-emerald-50 text-emerald-800">{t('io.pair', { n: r.dosing_pair })}</span>
+              <span className="pill bg-emerald-50 text-emerald-800">{pairText(t, r.dosing_pair)}</span>
             </div>
             <dl className="grid grid-cols-2 gap-x-3 gap-y-1">
-              <dt className="text-slate-500">{t('recipes.duration')}</dt><dd className="tabular-nums">{r.pre_s} / {r.dose_s} / {r.flush_s}</dd>
+              <dt className="text-slate-500">{t('recipes.duration')}</dt><dd className="tabular-nums">{r.dosing_pair === 0 ? r.pre_s : `${r.pre_s} / ${r.dose_s} / ${r.flush_s}`}</dd>
               <dt className="text-slate-500">{t('recipes.ec')}</dt><dd className="tabular-nums">{range(r.ec_min, r.ec_max)}</dd>
               <dt className="text-slate-500">{t('recipes.ph')}</dt><dd className="tabular-nums">{range(r.ph_min, r.ph_max)}</dd>
               <dt className="text-slate-500">{t('recipes.stopOnEc')}</dt><dd>{t(r.stop_on_ec ? 'common.yes' : 'common.no')}</dd>
@@ -99,7 +99,8 @@ function RecipeDialog({ farmId, recipe, onClose }: { farmId: number; recipe: Rec
         onChange={(e) => setD({ ...d, [k]: e.target.value === '' ? null : Number(e.target.value) })} />
     </div>
   )
-  const badRange = (d.ec_min != null && d.ec_max != null && d.ec_min > d.ec_max) || (d.ph_min != null && d.ph_max != null && d.ph_min > d.ph_max)
+  const water = d.dosing_pair === 0 // plain water: only the watering time; the server zeroes the rest
+  const badRange = !water && ((d.ec_min != null && d.ec_max != null && d.ec_min > d.ec_max) || (d.ph_min != null && d.ph_max != null && d.ph_min > d.ph_max))
 
   return (
     <Dialog open={open} onClose={onClose} title={t(recipe === 'new' ? 'recipes.add' : 'recipes.edit')}>
@@ -111,20 +112,22 @@ function RecipeDialog({ farmId, recipe, onClose }: { farmId: number; recipe: Rec
         <div>
           <label className="label" htmlFor="r-pair">{t('recipes.pair')}</label>
           <select id="r-pair" className="input" value={d.dosing_pair} onChange={(e) => setD({ ...d, dosing_pair: Number(e.target.value) })}>
-            {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{t('io.pair', { n })}</option>)}
+            {[1, 2, 3, 4, 5, 0].map((n) => <option key={n} value={n}>{pairText(t, n)}</option>)}
           </select>
         </div>
-        <div className="grid grid-cols-3 gap-2">
-          {numField('pre_s', t('recipes.pre'), 0)}{numField('dose_s', t('recipes.dose'), 1)}{numField('flush_s', t('recipes.flush'), 0)}
-        </div>
-        <div className="grid grid-cols-2 gap-2">
-          {optField('ec_min', t('recipes.ecMin'), 20)}{optField('ec_max', t('recipes.ecMax'), 20)}
-          {optField('ph_min', t('recipes.phMin'), 14)}{optField('ph_max', t('recipes.phMax'), 14)}
-        </div>
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" className="h-4 w-4 accent-emerald-700" checked={d.stop_on_ec} onChange={(e) => setD({ ...d, stop_on_ec: e.target.checked })} />
-          {t('recipes.stopOnEc')}
-        </label>
+        {water ? numField('pre_s', t('recipes.waterTime'), 1) : <>
+          <div className="grid grid-cols-3 gap-2">
+            {numField('pre_s', t('recipes.pre'), 0)}{numField('dose_s', t('recipes.dose'), 1)}{numField('flush_s', t('recipes.flush'), 0)}
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            {optField('ec_min', t('recipes.ecMin'), 20)}{optField('ec_max', t('recipes.ecMax'), 20)}
+            {optField('ph_min', t('recipes.phMin'), 14)}{optField('ph_max', t('recipes.phMax'), 14)}
+          </div>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" className="h-4 w-4 accent-emerald-700" checked={d.stop_on_ec} onChange={(e) => setD({ ...d, stop_on_ec: e.target.checked })} />
+            {t('recipes.stopOnEc')}
+          </label>
+        </>}
         {m.isError && <p role="alert" className="text-sm text-red-600">{errorText(t, m.error)}</p>}
         <div className="grid grid-cols-2 gap-2 pt-2 sm:flex sm:justify-end">
           <button type="button" className="btn-ghost" onClick={onClose}>{t('common.cancel')}</button>

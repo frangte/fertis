@@ -34,6 +34,7 @@ type Cluster = { id: number; farm_id: number; device_id: string; label_id: numbe
 type DeviceConfig = /* protocol.DeviceConfig: config_version, greenhouses[], dosing_pairs[], floats, thresholds, telemetry */
 type Recipe = { id: number; farm_id: number; name: string; dosing_pair: number; pre_s: number; dose_s: number; flush_s: number;
                 ec_min: number|null; ec_max: number|null; ph_min: number|null; ph_max: number|null; stop_on_ec: boolean }
+/* dosing_pair 0 = plain water: pre_s (1..7200) is the watering time; the server zeroes dose_s/flush_s, clears EC/pH and stop_on_ec. */
 type Schedule = { id: number; cluster_id: number; greenhouse_id: number; recipe_id: number; start_time: "HH:MM";
                   days_of_week: number[] /* ISO 1=Mon..7=Sun */; valid_from: "YYYY-MM-DD"|null; valid_to: "YYYY-MM-DD"|null; enabled: boolean }
 type JobState = "planned"|"synced"|"running"|"done"|"failed"|"missed"|"interrupted"|"cancelled"

@@ -145,3 +145,8 @@ One line each: decision — reason. Spec = docs/SPEC.md. Agents report theirs; t
 - No greenhouse starts within its `rest_s` of boot (no surprise pump start after power returns) or of a manual stop (so run-now can get the rig). Run-now during a circulation run gets `busy`: stop first.
 - The window is in local time, with `utc_offset_s` from the farm timezone at send time. A DST change applies at the next `set_config`.
 - Per greenhouse (2026-12-15): `circulation.greenhouses[]` can exclude a greenhouse (`off`) without disabling it, or give it its own `rest_s` and window. The recipe stays per cluster. A device that ignores the field runs every enabled greenhouse on the cluster values.
+
+## Plain water (2026-12-18)
+- A plain-water recipe is `dosing_pair = 0`, with `pre_s` as the watering time and `dose_s = flush_s = 0`. It is a recipe, not a separate command, so schedules, run-now and circulation work unchanged and the protocol gets no new field (00006 relaxes the CHECKs).
+- The device skips `DOSING`/`FLUSH`: `PRE_WATER` goes straight to `PUMP_STOP`. No EC/pH or "EC did not rise" checks, since those only run in `DOSING`.
+- Precheck still needs RS485 to E8 alive, to be sure every pair is off (the safer choice). A broken E8 therefore blocks plain watering too.

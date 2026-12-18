@@ -39,8 +39,14 @@ func validateRecipe(rc *model.Recipe) error {
 	switch {
 	case rc.Name == "" || utf8.RuneCountInString(rc.Name) > 80:
 		return badReq("name must be 1..80 chars")
-	case rc.DosingPair < 1 || rc.DosingPair > 5:
-		return badReq("dosing_pair must be 1..5")
+	case rc.DosingPair < 0 || rc.DosingPair > 5:
+		return badReq("dosing_pair must be 0..5 (0 = plain water)")
+	case rc.DosingPair == 0: // plain water: only pre_s (the watering time) matters
+		if rc.PreS < 1 || rc.PreS > 7200 {
+			return badReq("pre_s must be 1..7200 for plain water")
+		}
+		rc.DoseS, rc.FlushS, rc.ECMin, rc.ECMax, rc.PHMin, rc.PHMax, rc.StopOnEC = 0, 0, nil, nil, nil, nil, false
+		return nil
 	case rc.PreS < 0 || rc.PreS > 3600 || rc.FlushS < 0 || rc.FlushS > 3600:
 		return badReq("pre_s and flush_s must be 0..3600")
 	case rc.DoseS < 1 || rc.DoseS > 7200:

@@ -10,6 +10,8 @@ const SCENARIOS = ['overpressure', 'pressure_open_wire', 'tank_empty', 'filter_c
 const ago = (ts) => (ts ? t('ago', { s: ((Date.now() - Date.parse(ts)) / 1000).toFixed(1) }) : t('never'));
 const hhmmss = (ts) => (ts ? new Date(ts).toLocaleTimeString('vi-VN', { hour12: false }) + '.' + String(new Date(ts).getMilliseconds()).padStart(3, '0') : '');
 
+const pairTxt = (n) => (n === 0 ? t('water') : `${t('pair')} ${n}`); // 0 = plain water
+
 export function createPanels(ctx) {
   // ---------- device list ----------
   const list = $('#device-list');
@@ -123,7 +125,7 @@ export function createPanels(ctx) {
       const th = fw.config?.thresholds || {};
       const target = { PRE_WATER: j.pre_s, DOSING: j.dose_s, FLUSH: j.flush_s, OPEN_ZONE: th.t_valve_s ?? 3 }[j.step];
       const el = ((Date.parse(s.ts) - Date.parse(j.step_started_at)) / 1000).toFixed(0);
-      setText('#jb-job', `${t('job')} ${j.job_id} · ${ghName} · ${t('pair')} ${j.dosing_pair} · ${t('step')} ${t('state.' + j.step)}: ${el}${target ? '/' + target : ''} s`);
+      setText('#jb-job', `${t('job')} ${j.job_id} · ${ghName} · ${pairTxt(j.dosing_pair)} · ${t('step')} ${t('state.' + j.step)}: ${el}${target ? '/' + target : ''} s`);
     } else setText('#jb-job', t('noJob') + (fw.warnings?.length ? ` · ${t('warnings')}: ${fw.warnings.join(', ')}` : ''));
 
     // HUD
@@ -137,7 +139,7 @@ export function createPanels(ctx) {
       const target = { PRE_WATER: j.pre_s, DOSING: j.dose_s, FLUSH: j.flush_s, OPEN_ZONE: th.t_valve_s ?? 3, PUMP_START: th.t_rise_s ?? 10, PUMP_STOP: th.t_stop_s ?? 10 }[j.step];
       const el = Math.max(0, (Date.parse(s.ts) - Date.parse(j.step_started_at)) / 1000);
       const ghName = fw.config?.greenhouses?.find((g) => g.no === j.greenhouse)?.name || t('greenhouseN', { n: j.greenhouse });
-      subTxt = `${ghName} · ${t('pair')} ${j.dosing_pair} · ${el.toFixed(0)}${target ? ' / ' + target : ''} s`;
+      subTxt = `${ghName} · ${pairTxt(j.dosing_pair)} · ${el.toFixed(0)}${target ? ' / ' + target : ''} s`;
       frac = target ? Math.min(1, el / target) : 0;
     }
     setText(sub, subTxt);

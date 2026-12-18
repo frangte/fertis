@@ -33,7 +33,7 @@ const dicts = {
     'sc.power_loss': '6. Mất điện giữa job', 'sc.contactor_stuck': '7. Contactor kẹt', 'sc.thermal_trip': '8. Rơ-le nhiệt nhảy',
     'sc.estop': '9. Nhấn dừng khẩn', 'sc.ec_high': '10. EC vượt ngưỡng', 'sc.rs485_e8_lost': '11. Mất RS485 tới E8',
     runNowServer: 'Yêu cầu server chạy ngay', greenhouse: 'Nhà màng', recipeId: 'Mã công thức (trống = đầu tiên)', send: 'Gửi',
-    job: 'Job', noJob: 'Không có job', pair: 'Cặp thuốc', elapsed: 'Đã chạy', fault: 'Lỗi', warnings: 'Cảnh báo',
+    job: 'Job', noJob: 'Không có job', pair: 'Cặp thuốc', water: 'Nước trắng', elapsed: 'Đã chạy', fault: 'Lỗi', warnings: 'Cảnh báo',
     labelsCompact: 'Ẩn nhãn bồn & lưu lượng kế',
     // popover
     simulate: 'Mô phỏng', override: 'Ghi đè', faults: 'Lỗi', value: 'Giá trị', noFaults: 'Không có lỗi riêng',

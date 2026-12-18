@@ -47,6 +47,9 @@ export const alarmMessage = (t: TFunction, code: string, message: string) => {
   return since && !Number.isNaN(Date.parse(since)) ? t('alarms.offlineSince', { at: dayHm(since) }) : message
 }
 
+/** A recipe's dosing pair; 0 = plain water (no pair opens). */
+export const pairText = (t: TFunction, n: number) => (n === 0 ? t('recipes.water') : t('io.pair', { n }))
+
 /** Vietnamese text for a failed REST call (ApiError code), falling back to the server message. */
 export const errorText = (t: TFunction, e: Error) => {
   const code = (e as { code?: string }).code
