@@ -140,7 +140,15 @@
     "everyDay": "Every day",
     "previewEmpty": "Nothing runs in the next 7 days.",
     "list": "Schedules",
-    "week": "Next 7 days"
+    "week": "Next 7 days",
+    "pastWeek": "Watered in the last 7 days",
+    "tabNext": "Upcoming",
+    "tabPast": "Watered",
+    "pastHint": "Tap a run to see its details.",
+    "pastEmpty": "No runs in the last 7 days.",
+    "ghStarts": "Start per greenhouse · {{d}}",
+    "today": "today",
+    "runAt": "Run"
   },
   "overview": {
     "noClusters": "This farm has no greenhouse clusters yet. Contact your supplier to install them."

@@ -51,22 +51,41 @@ export function dateRange(fromIso: string, toIso: string): string[] {
   return out
 }
 
-/** Calendar week: today 00:00 local → 7 days later. */
-export function weekRange(now = new Date()) {
-  const from = parseYmd(ymd(now))
+/** Calendar week: today 00:00 local → 7 days later; past: the 7 days ending with today. */
+export function weekRange(now = new Date(), past = false) {
+  const from = addDays(parseYmd(ymd(now)), past ? -6 : 0)
   return { from: from.toISOString(), to: addDays(from, 7).toISOString() }
 }
 
 /** Jobs grouped greenhouse id → date → jobs sorted by start; draftOnly keeps just the draft's own occurrences. */
 export function groupJobs(items: PreviewJob[], draftOnly = false): Map<number, Map<string, PreviewJob[]>> {
   const out = new Map<number, Map<string, PreviewJob[]>>()
-  for (const j of [...items].filter((x) => !draftOnly || x.draft).sort((a, b) => a.start_at.localeCompare(b.start_at))) {
+  for (const j of [...items].filter((x) => !draftOnly || x.draft).sort((a, b) => Date.parse(a.start_at) - Date.parse(b.start_at))) { // stored and planned jobs may carry different UTC offsets
     const byDate = out.get(j.greenhouse_id) ?? new Map<string, PreviewJob[]>()
     const k = localDate(j.start_at)
     byDate.set(k, [...(byDate.get(k) ?? []), j])
     out.set(j.greenhouse_id, byDate)
   }
   return out
+}
+
+export const notOver = (j: PreviewJob) => j.state === 'planned' || j.state === 'synced' || j.state === 'running'
+
+/** A schedule's next run day (first day with a run not over yet): each run's planned start, then greenhouse id → job. */
+export function nextRunDay(items: PreviewJob[], scheduleId: number) {
+  const mine = items.filter((j) => j.schedule_id === scheduleId)
+  const next = mine.find(notOver)
+  if (!next) return null
+  const date = localDate(next.planned_start_at)
+  const runs = new Map<number, { at: string; byGh: Map<number, PreviewJob> }>() // keyed by instant: offsets may differ
+  for (const j of mine) {
+    if (localDate(j.planned_start_at) !== date) continue
+    const k = Date.parse(j.planned_start_at)
+    const r = runs.get(k) ?? { at: j.planned_start_at, byGh: new Map() }
+    runs.set(k, r)
+    r.byGh.set(j.greenhouse_id, j)
+  }
+  return { date, runs: [...runs].sort(([a], [b]) => a - b).map(([, r]) => r) }
 }
 
 /** ISO weekday 1=Mon..7=Sun of a YYYY-MM-DD. */
