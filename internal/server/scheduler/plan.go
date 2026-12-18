@@ -24,6 +24,8 @@ type Def struct {
 	ScheduleID, ClusterID, GreenhouseID, RecipeID int64
 	GreenhouseNo                                  int
 	StartTime                                     time.Duration // since local midnight
+	EndTime                                       time.Duration // start of the last run; used only when Runs > 1
+	Runs                                          int           // 0 or 1 = a single run at StartTime
 	Days                                          []int         // ISO 1=Mon..7=Sun
 	ValidFrom, ValidTo                            *time.Time    // calendar dates (Y/M/D only), inclusive
 	Duration                                      time.Duration
@@ -34,6 +36,7 @@ type Busy struct {
 	JobID      string
 	ClusterID  int64
 	Start, End time.Time
+	Run        string // schedule + planned time; the greenhouses of one "all greenhouses" run share it
 }
 
 type Input struct {
@@ -52,6 +55,20 @@ type Placement struct {
 	Planned, Start                                time.Time
 	Duration                                      time.Duration
 	Conflict                                      string // why it was shifted; "" if not
+}
+
+// RunStarts lists the run start offsets (since local midnight) of a schedule: Runs starts spread
+// evenly from start to end, both included, rounded to the minute.
+func RunStarts(start, end time.Duration, runs int) []time.Duration {
+	if runs <= 1 {
+		return []time.Duration{start}
+	}
+	span, n := int64((end-start)/time.Minute), int64(runs-1)
+	out := make([]time.Duration, runs)
+	for i := range out {
+		out[i] = start + time.Duration((2*span*int64(i)+n)/(2*n))*time.Minute
+	}
+	return out
 }
 
 // JobID is stable for a schedule occurrence: planned local time + cluster + greenhouse + schedule.
@@ -73,13 +90,15 @@ func Occurrences(in Input) []Placement {
 				(def.ValidFrom != nil && civil(d) < civil(*def.ValidFrom)) || (def.ValidTo != nil && civil(d) > civil(*def.ValidTo)) {
 				continue
 			}
-			planned := time.Date(d.Year(), d.Month(), d.Day(), int(def.StartTime/time.Hour), int(def.StartTime%time.Hour/time.Minute), 0, 0, in.Loc)
-			if !planned.After(in.From) || planned.After(in.To) {
-				continue
+			for _, at := range RunStarts(def.StartTime, def.EndTime, def.Runs) {
+				planned := time.Date(d.Year(), d.Month(), d.Day(), int(at/time.Hour), int(at%time.Hour/time.Minute), 0, 0, in.Loc)
+				if !planned.After(in.From) || planned.After(in.To) {
+					continue
+				}
+				out = append(out, Placement{JobID: JobID(planned, in.Loc, def.ClusterID, def.GreenhouseNo, def.ScheduleID),
+					ScheduleID: def.ScheduleID, ClusterID: def.ClusterID, GreenhouseID: def.GreenhouseID, RecipeID: def.RecipeID,
+					GreenhouseNo: def.GreenhouseNo, Planned: planned, Start: planned, Duration: def.Duration})
 			}
-			out = append(out, Placement{JobID: JobID(planned, in.Loc, def.ClusterID, def.GreenhouseNo, def.ScheduleID),
-				ScheduleID: def.ScheduleID, ClusterID: def.ClusterID, GreenhouseID: def.GreenhouseID, RecipeID: def.RecipeID,
-				GreenhouseNo: def.GreenhouseNo, Planned: planned, Start: planned, Duration: def.Duration})
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool {
@@ -107,34 +126,41 @@ func Plan(in Input) []Placement {
 	for i := range out {
 		p := &out[i]
 		t := p.Planned
+		run := fmt.Sprintf("%d@%d", p.ScheduleID, p.Planned.Unix())
 		for {
-			next, ok := fits(busy, t, p.Duration, p.ClusterID)
+			next, ok, other := fits(busy, t, p.Duration, p.ClusterID, run)
 			if ok {
 				break
 			}
-			p.Conflict = ConflictCluster
+			if other { // waiting for a sibling greenhouse of the same run is the plan, not a conflict
+				p.Conflict = ConflictCluster
+			}
 			t = next // strictly later: every overlapping slot ends after t
 		}
-		if p.Conflict != "" {
+		if !t.Equal(p.Planned) {
 			t = ceilSecond(t)
 		}
 		p.Start = t
-		busy = append(busy, Busy{JobID: p.JobID, ClusterID: p.ClusterID, Start: t, End: t.Add(p.Duration)})
+		busy = append(busy, Busy{JobID: p.JobID, ClusterID: p.ClusterID, Start: t, End: t.Add(p.Duration), Run: run})
 	}
 	return out
 }
 
 // fits reports whether [t, t+d) is free on the cluster; if not, next is the
-// earliest end among the cluster's overlapping slots.
-func fits(busy []Busy, t time.Time, d time.Duration, cluster int64) (next time.Time, ok bool) {
+// earliest end among the cluster's overlapping slots, and other is true when
+// one of them is not from the given run.
+func fits(busy []Busy, t time.Time, d time.Duration, cluster int64, run string) (next time.Time, ok, other bool) {
 	end := t.Add(d)
 	ok = true
 	for _, b := range busy {
-		if b.ClusterID == cluster && b.Start.Before(end) && t.Before(b.End) && (ok || b.End.Before(next)) {
-			next, ok = b.End, false
+		if b.ClusterID == cluster && b.Start.Before(end) && t.Before(b.End) {
+			other = other || b.Run == "" || b.Run != run
+			if ok || b.End.Before(next) {
+				next, ok = b.End, false
+			}
 		}
 	}
-	return next, ok
+	return next, ok, other
 }
 
 func ceilSecond(t time.Time) time.Time {

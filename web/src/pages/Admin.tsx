@@ -22,6 +22,7 @@ export function Admin() {
     <div className="space-y-8">
       <h1 className="text-xl font-bold">{t('nav.admin')}</h1>
       {isSuper && <Farms farms={farms.data?.items ?? []} />}
+      <Telegram />
       <Users isSuper={isSuper} myId={me?.id} farms={farms.data?.items ?? []} farmName={farmName} />
       {isSuper && <Devices />}
       {isSuper && <Link to="/products" className="card flex items-center justify-between font-semibold hover:border-emerald-400">{t('nav.products')}<span aria-hidden>→</span></Link>}
@@ -53,6 +54,56 @@ function Farms({ farms }: { farms: Farm[] }) {
       </ul>
       <FarmDialog mode={dialog === null ? null : dialog === 'new' ? 'create' : 'edit'} farm={dialog && dialog !== 'new' ? dialog : undefined}
         onClose={() => setDialog(null)} onSaved={(f) => setFarmId(f.id)} />
+    </section>
+  )
+}
+
+/** Each user links their own Telegram once (Start in the bot); the bot then messages them their farm's new alarms. */
+function Telegram() {
+  const { t } = useTranslation()
+  const qc = useQueryClient()
+  const { me, isSuper } = useMe()
+  const bot = me?.telegram_bot ?? ''
+  const linked = !!me?.telegram_linked
+  // Fetched ahead so the button is a plain link: a window opened after an await is popup-blocked on phones.
+  const link = useQuery({ queryKey: ['telegramLink'], queryFn: api.telegramLink, enabled: !!bot && !linked, staleTime: 5 * 60_000 })
+  const [waiting, setWaiting] = useState(false)
+  useEffect(() => { // linking happens in Telegram: poll /me until it shows up
+    if (!waiting || linked) return
+    const poll = setInterval(() => qc.invalidateQueries({ queryKey: ['me'] }), 3000)
+    const stop = setTimeout(() => setWaiting(false), 3 * 60_000)
+    return () => { clearInterval(poll); clearTimeout(stop) }
+  }, [waiting, linked, qc])
+  const test = useMutation({ mutationFn: api.telegramTest })
+  const unlink = useMutation({
+    mutationFn: api.telegramUnlink,
+    onSuccess: () => { setWaiting(false); qc.removeQueries({ queryKey: ['telegramLink'] }); qc.invalidateQueries({ queryKey: ['me'] }) },
+  })
+  if (!bot) return null
+  const err = link.error ?? test.error ?? unlink.error
+  return (
+    <section className="space-y-3">
+      <h2 className="text-lg font-semibold">{t('telegram.title')}</h2>
+      <div className="card space-y-3">
+        {linked ? (
+          <>
+            <p role="status" className="text-emerald-800">{t(isSuper ? 'telegram.linkedSuper' : 'telegram.linked', { bot })}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <button className="btn-ghost" disabled={test.isPending} onClick={() => test.mutate()}>{t('telegram.test')}</button>
+              <button className="btn-ghost text-red-700" disabled={unlink.isPending} onClick={() => { test.reset(); unlink.mutate() }}>{t('telegram.unlink')}</button>
+              {test.isSuccess && <span role="status" className="text-sm text-emerald-700">{t('telegram.sent')}</span>}
+            </div>
+          </>
+        ) : (
+          <>
+            <p>{t('telegram.intro', { bot })}</p>
+            <a className={`btn-primary inline-flex ${link.data ? '' : 'pointer-events-none opacity-50'}`} href={link.data?.url} target="_blank" rel="noopener noreferrer"
+              aria-disabled={!link.data} onClick={() => setWaiting(true)}>{t('telegram.connect')}</a>
+            <p className="text-sm text-slate-500">{waiting ? t('telegram.waiting') : t('telegram.connectHint')}</p>
+          </>
+        )}
+        {err && <p role="alert" className="text-sm text-red-600">{errorText(t, err)}</p>}
+      </div>
     </section>
   )
 }

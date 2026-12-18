@@ -1,15 +1,42 @@
 // Dev-only fake backend (VITE_MOCK=1 npm run dev). Patches fetch + WebSocket so the UI
 // runs without the Go server. Not bundled in production builds.
 // shortcut: covers only the Wave 1 endpoints; delete once the real backend is always available.
-import type { Cluster, Farm, LiveState, Telemetry, WsMsg } from './api/types'
+import type { Cluster, Farm, LiveState, PreviewJob, Recipe, Schedule, Telemetry, WsMsg } from './api/types'
 
+const ME = { id: 1, username: 'admin', role: 'superadmin', farm: null, telegram_bot: 'fertis_smart_farm_bot', telegram_linked: false } // login returns Me, like the server
 const farms: Farm[] = [{ id: 1, name: 'Trại mẫu Đà Lạt', address: '', timezone: 'Asia/Ho_Chi_Minh' }]
 const mkCluster = (id: number, dev: string, n = 5): Cluster => ({
-  id, farm_id: 1, device_id: dev, label_id: null, name: `Cụm ${id}`, config_version: 1, schedule_version: 1,
+  id, farm_id: 1, device_id: dev, name: `Cụm ${id}`, config_version: 1, schedule_version: 1,
   config: { config_version: 1, greenhouses: [], dosing_pairs: [{ no: 3, name: 'Rau lá', enabled: true }], thresholds: {} as never, telemetry: { running_ms: 2000, idle_ms: 60000 } },
   greenhouses: Array.from({ length: n }, (_, i) => ({ id: id * 10 + i, cluster_id: id, no: i + 1, name: `Nhà ${String.fromCharCode(64 + id)}${i + 1}`, enabled: true })),
 })
 const clusters: Cluster[] = [mkCluster(1, 'sim-001'), mkCluster(2, 'sim-002')]
+const recipes: Recipe[] = [{ id: 1, farm_id: 1, name: 'Rau lá', dosing_pair: 3, pre_s: 60, dose_s: 300, flush_s: 120, ec_min: null, ec_max: null, ph_min: null, ph_max: null, stop_on_ec: false }]
+const schedules: Schedule[] = [{ id: 1, cluster_id: 1, greenhouse_id: null, recipe_id: 1, start_time: '06:00', end_time: '16:00', runs: 5, days_of_week: [1, 2, 3, 4, 5, 6, 7], valid_from: null, valid_to: null, enabled: true }]
+const RUN_MS = 8 * 60_000 // mock run length; greenhouses of an "all" schedule go back to back
+/** Draft occurrences like the real planner: runs spread start..end, one greenhouse after another. */
+const draftJobs = (s: Omit<Schedule, 'id'>, from: number, to: number): PreviewJob[] => {
+  const ghs = clusters.find((c) => c.id === s.cluster_id)?.greenhouses.filter((g) => (s.greenhouse_id == null ? g.enabled : g.id === s.greenhouse_id)) ?? []
+  const [sh, sm] = s.start_time.split(':').map(Number), [eh, em] = (s.end_time ?? s.start_time).split(':').map(Number)
+  const step = s.runs > 1 ? ((eh * 60 + em) - (sh * 60 + sm)) / (s.runs - 1) : 0
+  const out: PreviewJob[] = []
+  const day = new Date(from); day.setHours(0, 0, 0, 0)
+  for (; day.getTime() < to; day.setDate(day.getDate() + 1)) {
+    const ymd = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`
+    if (!s.days_of_week.includes((day.getDay() + 6) % 7 + 1) || (s.valid_from && ymd < s.valid_from) || (s.valid_to && ymd > s.valid_to)) continue
+    for (let r = 0; r < s.runs; r++) {
+      const base = new Date(day.getFullYear(), day.getMonth(), day.getDate(), 0, Math.round(sh * 60 + sm + r * step)).getTime()
+      ghs.forEach((g, i) => {
+        const start = base + i * RUN_MS
+        if (start < from || start >= to) return
+        out.push({ id: `d-${ymd}-${r}-${g.no}`, schedule_id: null, cluster_id: s.cluster_id, greenhouse_id: g.id, greenhouse_no: g.no, recipe_id: s.recipe_id,
+          start_at: new Date(start).toISOString(), end_at: new Date(start + RUN_MS).toISOString(), planned_start_at: new Date(base).toISOString(),
+          shifted: i > 0, state: 'planned', step: '', started_at: null, ended_at: null, fault_code: '', source: 'schedule', draft: true })
+      })
+    }
+  }
+  return out
+}
 let seq = 1000
 const tel = (c: Cluster, ts = Date.now()): Telemetry => {
   const dosing = c.id === 1
@@ -37,16 +64,31 @@ window.fetch = async (input, init) => {
   const p = url.pathname.slice(7), m = init?.method ?? 'GET'
   const body = init?.body ? JSON.parse(init.body as string) : {}
   await new Promise((r) => setTimeout(r, 80))
-  if (p === '/auth/login') return body.password === 'admin123' ? ((authed = true), json({ username: body.username })) : json({ error: { code: 'unauthorized', message: 'bad credentials' } }, 401)
+  if (p === '/auth/login') return body.password === 'admin123' ? ((authed = true), json(ME)) : json({ error: { code: 'unauthorized', message: 'bad credentials' } }, 401)
   if (p === '/auth/logout') { authed = false; return new Response(null, { status: 204 }) }
   if (!authed) return json({ error: { code: 'unauthorized', message: 'login required' } }, 401)
-  if (p === '/me') return json({ id: 1, username: 'admin', role: 'superadmin', farm: null })
+  if (p === '/me') return json(ME)
+  if (p === '/me/telegram/link') return json({ url: 'https://t.me/fertis_smart_farm_bot?start=mock' })
+  let r: RegExpMatchArray | null
   if (p === '/farms' && m === 'GET') return json({ items: farms })
   if (p === '/farms' && m === 'POST') { const f = { id: farms.length + 1, address: '', timezone: 'Asia/Ho_Chi_Minh', ...body }; farms.push(f); return json(f) }
-  let r = p.match(/^\/farms\/(\d+)$/)
+  r = p.match(/^\/farms\/(\d+)$/)
   if (r && m === 'PATCH') { const f = farms.find((x) => x.id === +r![1])!; Object.assign(f, body); return json(f) }
   r = p.match(/^\/farms\/(\d+)\/overview$/)
-  if (r) return json({ farm: farms.find((x) => x.id === +r![1]), labels: [], clusters: clusters.filter((c) => c.farm_id === +r![1]).map((c) => ({ cluster: c, live: live(c), open_alarms: c.id === 2 ? 1 : 0, active_greenhouse_no: null })) })
+  if (r) return json({ farm: farms.find((x) => x.id === +r![1]), clusters: clusters.filter((c) => c.farm_id === +r![1]).map((c) => ({ cluster: c, live: live(c), open_alarms: c.id === 2 ? 1 : 0, active_greenhouse_no: null })) })
+  if (p === '/recipes') return json({ items: recipes })
+  if (p === '/schedules' && m === 'GET') return json({ items: schedules })
+  if (p === '/schedules' && m === 'POST') { const x = { id: schedules.length + 1, ...body }; schedules.push(x); return json(x) }
+  if (p === '/schedules/preview' && m === 'GET') {
+    const from = Date.parse(url.searchParams.get('from') ?? '') || Date.now(), to = Date.parse(url.searchParams.get('to') ?? '') || from + 48 * 3600_000
+    const items = schedules.filter((s) => s.enabled).flatMap((s) => draftJobs(s, from, to).map((j): PreviewJob => ({
+      ...j, id: `${s.id}-${j.id}`, schedule_id: s.id, draft: false, state: Date.parse(j.end_at) < Date.now() ? (j.greenhouse_no === 3 ? 'missed' : 'done') : 'planned' })))
+    return json({ items, warnings: [] })
+  }
+  if (p === '/schedules/preview' && m === 'POST') return json({ items: draftJobs(body.schedule, Date.parse(body.from), Date.parse(body.to)), warnings: [] })
+  r = p.match(/^\/schedules\/(\d+)$/)
+  if (r && m === 'PATCH') { const x = schedules.find((y) => y.id === +r![1])!; Object.assign(x, body); return json(x) }
+  if (r && m === 'DELETE') { schedules.splice(schedules.findIndex((y) => y.id === +r![1]), 1); return new Response(null, { status: 204 }) }
   if (p === '/products') return json({ items: [] })
   if (p === '/devices' && m === 'GET') return json({ items: [] })
   if (p === '/devices' && m === 'POST') {

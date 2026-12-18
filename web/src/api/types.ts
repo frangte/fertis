@@ -7,11 +7,12 @@ export type JobState = 'planned' | 'synced' | 'running' | 'done' | 'failed' | 'm
 export interface Farm { id: number; name: string; address: string; timezone: string }
 
 export type Role = 'superadmin' | 'admin' | 'member'
-export interface Me { id: number; username: string; role: Role; farm: { id: number; name: string } | null }
+export interface Me {
+  id: number; username: string; role: Role; farm: { id: number; name: string } | null
+  telegram_bot: string // the shared alert bot's @name without @; '' = Telegram is off on the server
+  telegram_linked: boolean // this user gets new alarms of their farm (superadmins: every farm) from the bot
+}
 export interface User { id: number; username: string; role: Role; farm_id: number | null; created_at: string }
-
-/** Groups the clusters of one farm. */
-export interface Label { id: number; farm_id: number; name: string }
 
 export interface Component { name: string; qty: number }
 export interface Product {
@@ -41,19 +42,10 @@ export interface DeviceConfig {
   floats?: Record<string, number>
   thresholds: Thresholds
   telemetry: { running_ms: number; idle_ms: number }
-  circulation?: Circulation
 }
-
-/** Device-side cycle: the recipe runs on each enabled greenhouse in turn, each then rests rest_s. from_min == to_min = all day. */
-export interface Circulation {
-  enabled: boolean; recipe_id?: number; rest_s: number; from_min: number; to_min: number
-  /** Per-greenhouse override: off skips it, otherwise its rest_s and window replace the cluster's. */
-  greenhouses?: CircGreenhouse[]
-}
-export interface CircGreenhouse { no: number; off?: boolean; rest_s: number; from_min: number; to_min: number }
 
 export interface Cluster {
-  id: number; farm_id: number; device_id: string; label_id: number | null; name: string; config_version: number
+  id: number; farm_id: number; device_id: string; name: string; config_version: number
   schedule_version: number; config: DeviceConfig; greenhouses: Greenhouse[]
 }
 
@@ -103,7 +95,7 @@ export interface CommandResult {
 }
 
 export interface OverviewCluster { cluster: Cluster; live: LiveState; open_alarms: number; active_greenhouse_no: number | null }
-export interface Overview { farm: Farm; labels: Label[]; clusters: OverviewCluster[] }
+export interface Overview { farm: Farm; clusters: OverviewCluster[] }
 
 export type WsType = 'cluster_state' | 'telemetry' | 'job_update' | 'alarm' | 'cmd_ack'
 export interface WsMsg<T = unknown> {
@@ -117,12 +109,19 @@ export interface Recipe {
 }
 
 export interface Schedule {
-  id: number; cluster_id: number; greenhouse_id: number; recipe_id: number; start_time: string // "HH:MM"
+  id: number; cluster_id: number
+  greenhouse_id: number | null // null = every enabled greenhouse of the cluster (they run back to back)
+  recipe_id: number
+  start_time: string // "HH:MM"
+  end_time: string | null // "HH:MM": start of the last run; null when runs == 1
+  runs: number // 1..24 starts a day, spread evenly from start_time to end_time, both included
   days_of_week: number[] // ISO 1=Mon..7=Sun
   valid_from: string | null; valid_to: string | null; enabled: boolean
 }
 
-export type PreviewJob = Job & { conflict?: string }
+/** end_at = start_at + estimated duration. draft: an occurrence of the unsaved schedule (POST /schedules/preview). */
+export type PreviewJob = Job & { conflict?: string; end_at: string; draft?: boolean }
+export interface DraftPreviewBody { schedule: Omit<Schedule, 'id'>; replace_id?: number; from: string; to: string }
 export interface PreviewWarning { job_id: string; kind: 'overlap'; message: string }
 export interface Preview { items: PreviewJob[]; warnings: PreviewWarning[] }
 

@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import type { JobState, Severity } from '../api/types'
 
-const jobColor: Record<JobState, string> = {
+export const jobColor: Record<JobState, string> = {
   planned: 'bg-slate-100 text-slate-700', synced: 'bg-sky-100 text-sky-800', running: 'bg-emerald-100 text-emerald-800',
   done: 'bg-emerald-600 text-white', failed: 'bg-red-100 text-red-800', missed: 'bg-amber-100 text-amber-800',
   interrupted: 'bg-orange-100 text-orange-800', cancelled: 'bg-slate-200 text-slate-600',

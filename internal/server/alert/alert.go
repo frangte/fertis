@@ -241,13 +241,11 @@ func (n UINotifier) Notify(_ context.Context, a model.Alarm, _ Change) error {
 	return nil
 }
 
-// Phase-2 channels: no-op stubs so wiring them in later needs no core change.
+// Phase-2 channels (Telegram is in telegram.go): no-op stubs so wiring them in later needs no core change.
 type (
-	TelegramNotifier struct{}
-	ZaloNotifier     struct{}
-	SMSNotifier      struct{}
+	ZaloNotifier struct{}
+	SMSNotifier  struct{}
 )
 
-func (TelegramNotifier) Notify(context.Context, model.Alarm, Change) error { return nil }
-func (ZaloNotifier) Notify(context.Context, model.Alarm, Change) error     { return nil }
-func (SMSNotifier) Notify(context.Context, model.Alarm, Change) error      { return nil }
+func (ZaloNotifier) Notify(context.Context, model.Alarm, Change) error { return nil }
+func (SMSNotifier) Notify(context.Context, model.Alarm, Change) error  { return nil }

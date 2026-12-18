@@ -1,4 +1,4 @@
-# Installed by scripts/deploy.sh: the hand-driven board demo (cmd/boarddemo) as device board-001.
+# Installed by scripts/deploy.sh: the board demo (cmd/boarddemo, a simulated device shown as its boards) as board-001.
 # Its page is on 127.0.0.1:7008, published by Caddy behind a password (deploy/ferti-demo.caddy).
 [Unit]
 Description=Ferti board demo (board-001)
@@ -7,10 +7,11 @@ After=ferti.service emqx.service
 [Service]
 User=ferti
 EnvironmentFile=/opt/ferti/.env
-ExecStart=/opt/ferti/boarddemo -id board-001 -api http://127.0.0.1:8180 -broker tcp://127.0.0.1:1883
+ExecStart=/opt/ferti/boarddemo -id board-001 -api http://127.0.0.1:8180 -broker tcp://127.0.0.1:1883 -data /var/lib/ferti-board
+StateDirectory=ferti-board
 Restart=always
 RestartSec=3
-MemoryMax=64M
+MemoryMax=128M
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Bảng mạch demo</title>
+<title>Bảng mạch mô phỏng</title>
 <style>
   :root { font: 14px system-ui, sans-serif; color: #0f172a; background: #f1f5f9 }
   body { margin: 0 auto; padding: 16px; max-width: 1100px }
@@ -12,6 +12,8 @@
   .hint { color: #475569; margin: 0 0 14px }
   .pill { border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 600; background: #fee2e2; color: #991b1b }
   .pill.ok { background: #d1fae5; color: #065f46 }
+  .pill.info { background: #e2e8f0; color: #0f172a }
+  #reset { border-radius: 8px; border: 1px solid #b91c1c; background: #fff; color: #b91c1c; font: 600 13px system-ui; padding: 3px 10px; cursor: pointer }
   #last { font: 12px ui-monospace, monospace; color: #475569 }
   .pcb { background: #14532d; color: #ecfdf5; border-radius: 12px; padding: 14px 16px; margin-bottom: 14px;
          box-shadow: inset 0 0 0 3px #166534, 0 1px 3px #0003 }
@@ -20,14 +22,17 @@
   .row { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 8px }
   button.io { display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: 8px; cursor: pointer;
               background: #052e16; color: inherit; border: 1px solid #166534; font: inherit; text-align: left }
-  button.io:hover { border-color: #4ade80 }
+  button.io:hover:enabled { border-color: #4ade80 }
+  button.io:disabled { cursor: default; opacity: .75 }
   button.io:focus-visible, input:focus-visible { outline: 2px solid #fbbf24; outline-offset: 2px }
   .led { width: 12px; height: 12px; border-radius: 50%; background: #334155; flex: none }
   [aria-pressed=true] .led { background: #22c55e; box-shadow: 0 0 8px #22c55e }
   [aria-pressed=true].danger .led { background: #ef4444; box-shadow: 0 0 8px #ef4444 }
   .io b { display: block; font: 600 12px ui-monospace, monospace }
   .io small { display: block; font-size: 11px; color: #bbf7d0 }
-  .ana { display: grid; grid-template-columns: 170px 1fr 170px; gap: 12px; align-items: center; margin: 6px 0 }
+  .ana { display: grid; grid-template-columns: 170px 1fr 190px auto; gap: 12px; align-items: center; margin: 6px 0 }
+  .ana button { border-radius: 999px; border: 1px solid #166534; background: #052e16; color: #bbf7d0; font: 12px system-ui; padding: 3px 10px; cursor: pointer }
+  .ana button[aria-pressed=true] { background: #166534; color: #fff }
   .ana input { width: 100%; accent-color: #4ade80 }
   .val { font: 600 14px ui-monospace, monospace; text-align: right; white-space: nowrap }
   .val small { color: #bbf7d0; font-weight: 400 }
@@ -36,11 +41,15 @@
 </head>
 <body>
 <header>
-  <h1>Bảng mạch demo · <span id="dev">…</span></h1>
+  <h1>Bảng mạch mô phỏng · <span id="dev">…</span></h1>
   <span id="mqtt" class="pill" role="status">MQTT: đang kết nối…</span>
-  <span id="last" aria-live="polite"></span>
+  <span id="fw" class="pill info"></span>
+  <span id="fault" class="pill" hidden></span>
+  <button id="reset" type="button" hidden>Reset lỗi</button>
 </header>
-<p class="hint">Bật/tắt relay, DI hoặc kéo cảm biến — mở trang cụm của thiết bị này trên dashboard để thấy số liệu đổi ngay.</p>
+<p class="hint">Bộ điều khiển chạy firmware thật như thiết bị SIM: nhận lịch, chạy job, giữ khóa liên động. Bơm, áp, EC, pH theo mô phỏng giàn.
+  Bấm relay để ra lệnh qua firmware; bấm DI để giả lập dừng khẩn, rơ-le nhiệt, khóa Tay/Tự động, phao bồn; kéo thanh trượt để ghi đè số đo.</p>
+<p id="last" aria-live="polite"></p>
 
 <section class="pcb" aria-labelledby="b8h">
   <h2 id="b8h">KinCony B8 — bộ điều khiển chính</h2>
@@ -66,76 +75,138 @@
 const B8 = ['Van nhà 1', 'Van nhà 2', 'Van nhà 3', 'Van nhà 4', 'Van nhà 5', 'Bơm (contactor)', 'Còi + đèn lỗi', 'Dự phòng']
 const E8 = ['Cặp thuốc 1', 'Cặp thuốc 2', 'Cặp thuốc 3', 'Cặp thuốc 4', 'Cặp thuốc 5', 'Dự phòng', 'Dự phòng', 'Dự phòng']
 const DI = ['Phản hồi bơm', 'Rơ-le nhiệt', 'Dừng khẩn', 'Chế độ Tự động', 'Công tắc áp cơ', 'Phao bồn 1', 'Phao bồn 2', 'Dự phòng']
-// [key, label, min, max, step, decimals, unit, is a 4–20 mA pressure transmitter]
-const AI = [['p1', 'Áp sau bơm (A3)', 0, 10, 0.01, 2, 'bar', true], ['p2', 'Áp sau lọc (A4)', 0, 10, 0.01, 2, 'bar', true]]
-const PROBE = [['ec', 'EC', 0, 5, 0.01, 2, 'mS/cm'], ['ph', 'pH', 0, 14, 0.01, 2, ''], ['temp_c', 'Nhiệt độ nước', 0, 50, 0.1, 1, '°C']]
+// The injected fault behind each DI the page can set (DI6/DI7 are the floats of tanks 1/2);
+// the others (pump aux, pressure switch) follow the rig.
+const DI_FAULT = { 1: 'pump.thermal_trip', 2: 'estop', 3: 'mode.manual', 5: 'tank.1.empty', 6: 'tank.2.empty' }
+// [override point, firmware reading, label, min, max, step, decimals, unit, is a 4–20 mA pressure transmitter]
+const AI = [['pressure', 'pressure_bar', 'Áp sau bơm (A3)', 0, 10, 0.01, 2, 'bar', true],
+  ['pressure2', 'pressure2_bar', 'Áp sau lọc (A4)', 0, 10, 0.01, 2, 'bar', true]]
+const PROBE = [['ec', 'ec', 'EC', 0, 5, 0.01, 2, 'mS/cm'], ['ph', 'ph', 'pH', 0, 14, 0.01, 2, ''],
+  ['water_temp', 'water_temp_c', 'Nhiệt độ nước', 0, 50, 0.1, 1, '°C']]
+const REASON = { interlock: 'bị khóa liên động', manual_mode: 'khóa đang ở Tay', fault_latched: 'đang có lỗi, bấm Reset lỗi',
+  busy: 'đang chạy job', pump_running: 'bơm đang chạy', power_off: 'mất nguồn',
+  safety_input_active: 'dừng khẩn / rơ-le nhiệt / công tắc áp vẫn đang tác động' }
+const MQTT = { connected: 'đã kết nối', connecting: 'đang kết nối…', provisioning: 'chờ đăng ký thiết bị', down: 'mất kết nối',
+  net_fault: 'lỗi mạng giả lập', power_off: 'mất nguồn' }
 
-let s // board state; this page owns it after the first load
-let busy = false, dirty = false
+let s // latest device snapshot
+const paints = [] // each repaints one control from s
 
-// One POST in flight at a time, so a fast slider drag can't land out of order.
-async function send() {
-  if (busy) { dirty = true; return }
-  busy = true
-  try { show(await (await fetch('api/state', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(s) })).json()) }
-  catch { show(null) }
-  busy = false
-  if (dirty) { dirty = false; send() }
+async function call(method, body, what) {
+  let r
+  try { r = await (await fetch('api/' + method, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json() }
+  catch { r = { ok: false, reason: 'mất kết nối với boarddemo' } }
+  if (what || !r.ok) document.getElementById('last').textContent = `${what || method} → ${r.ok ? 'OK' : 'từ chối: ' + (REASON[r.reason] || r.reason)}`
+  refresh()
 }
 
-function show(v) {
-  const m = document.getElementById('mqtt')
-  m.className = 'pill' + (v?.mqtt ? ' ok' : '')
-  m.textContent = v ? (v.mqtt ? 'MQTT: đã kết nối' : 'MQTT: mất kết nối') : 'Mất kết nối với chương trình boarddemo'
-  if (v) {
-    document.getElementById('dev').textContent = v.device
-    document.getElementById('last').textContent = v.last_cmd ? 'Lệnh cuối: ' + v.last_cmd : ''
+// One override in flight per point, so a fast slider drag can't land out of order.
+const latest = {}, inflight = {}
+async function override(point, value) {
+  latest[point] = value
+  if (inflight[point]) return
+  inflight[point] = true
+  while (point in latest) {
+    const v = latest[point]
+    delete latest[point]
+    await call('override', { point, value: v })
   }
+  inflight[point] = false
 }
 
-function toggle(parent, name, sub, get, set, danger) {
+function button(parent, name, sub, danger, onclick) {
   const b = document.createElement('button')
   b.type = 'button'
   b.className = 'io' + (danger ? ' danger' : '')
   b.innerHTML = `<span class="led" aria-hidden="true"></span><span><b>${name}</b><small>${sub}</small></span>`
-  b.setAttribute('aria-pressed', get())
-  b.onclick = () => { set(!get()); b.setAttribute('aria-pressed', get()); send() }
+  if (onclick) b.onclick = onclick
+  else { b.disabled = true; b.title = 'Do giàn tạo ra, không bấm được' }
   parent.append(b)
+  return b
 }
 
-function bits(id, key, prefix, labels, danger = []) {
+function relays(id, board, labels, danger = []) {
   const el = document.getElementById(id)
-  labels.forEach((label, i) => toggle(el, prefix + (i + 1), label, () => s[key][i], (v) => { s[key][i] = v }, danger.includes(i)))
+  labels.forEach((label, i) => {
+    const b = button(el, 'R' + (i + 1), label, danger.includes(i), () => {
+      const on = !s.io[board][i]
+      call('relay', { board, channel: i + 1, on }, `${board.toUpperCase()} R${i + 1} ${on ? 'bật' : 'tắt'}`)
+    })
+    paints.push(() => b.setAttribute('aria-pressed', s.io[board][i]))
+  })
+}
+
+function inputs() {
+  const el = document.getElementById('di')
+  DI.forEach((label, i) => {
+    const name = DI_FAULT[i]
+    const b = button(el, 'DI' + (i + 1), label, [1, 2, 4].includes(i), name && (() => {
+      const on = !(name in s.faults)
+      call('fault', { name, on }, `DI${i + 1} ${label}: ${s.io.di[i] ? 'tắt' : 'bật'}`)
+    }))
+    paints.push(() => b.setAttribute('aria-pressed', s.io.di[i]))
+  })
+}
+
+function links() {
+  const el = document.getElementById('links')
+  for (const [key, name, sub] of [['probe', 'Đầu dò EC/pH', 'mất = không có số EC/pH'], ['e8', 'Board E8', 'địa chỉ Modbus 1']]) {
+    const b = button(el, name, sub, false, () => call('fault', { name: 'rs485.' + key, on: s.io.rs485[key] }, `${name}: ${s.io.rs485[key] ? 'ngắt' : 'nối lại'}`))
+    paints.push(() => b.setAttribute('aria-pressed', s.io.rs485[key]))
+  }
 }
 
 function sliders(id, defs) {
   const el = document.getElementById(id)
-  for (const [key, label, lo, hi, step, dec, unit, ma] of defs) {
+  for (const [point, key, label, lo, hi, step, dec, unit, ma] of defs) {
     const row = document.createElement('div')
     row.className = 'ana'
-    row.innerHTML = `<label for="${key}">${label}</label><input type="range" id="${key}" min="${lo}" max="${hi}" step="${step}"><span class="val"></span>`
-    const input = row.querySelector('input'), val = row.querySelector('.val')
-    const paint = () => { val.innerHTML = `${s[key].toFixed(dec)} ${unit}` + (ma ? ` <small>· ${(4 + 1.6 * s[key]).toFixed(2)} mA</small>` : '') }
-    input.value = s[key]
-    paint()
-    input.oninput = () => { s[key] = Number(input.value); paint(); send() }
+    row.innerHTML = `<label for="${point}">${label}</label><input type="range" id="${point}" min="${lo}" max="${hi}" step="${step}">`
+      + `<span class="val"></span><button type="button" title="Bỏ ghi đè, lấy số từ mô phỏng">Theo mô phỏng</button>`
+    const input = row.querySelector('input'), val = row.querySelector('.val'), auto = row.querySelector('button')
+    input.oninput = () => override(point, Number(input.value))
+    auto.onclick = () => override(point, null)
+    paints.push(() => {
+      const v = s.fw.readings[key], over = point in (s.overrides || {})
+      if (document.activeElement !== input) input.value = over ? s.overrides[point] : (v ?? lo)
+      val.innerHTML = v == null ? 'mất tín hiệu' : `${v.toFixed(dec)} ${unit}` + (ma ? ` <small>· ${(4 + 1.6 * v).toFixed(2)} mA</small>` : '')
+      auto.setAttribute('aria-pressed', !over)
+    })
     el.append(row)
   }
 }
 
+function paintHeader() {
+  const m = document.getElementById('mqtt')
+  m.className = 'pill' + (s?.conn.mqtt === 'connected' ? ' ok' : '')
+  m.textContent = s ? 'MQTT: ' + (MQTT[s.conn.mqtt] || s.conn.mqtt) : 'Mất kết nối với chương trình boarddemo'
+  if (!s) return
+  document.getElementById('dev').textContent = s.device_id
+  const j = s.fw.job
+  document.getElementById('fw').textContent = `${s.fw.mode === 'auto' ? 'Tự động' : 'Tay'} · ${s.fw.state}`
+    + (j ? ` · job nhà ${j.greenhouse}, cặp ${j.dosing_pair}` : '')
+  const f = document.getElementById('fault'), reset = document.getElementById('reset')
+  f.hidden = reset.hidden = !s.fw.fault
+  if (s.fw.fault) f.textContent = 'Lỗi: ' + s.fw.fault.code
+}
+
+async function refresh() {
+  try { s = await (await fetch('api/state')).json() } catch { s = null }
+  paintHeader()
+  if (s) paints.forEach((p) => p())
+}
+
 async function main() {
-  const v = await (await fetch('api/state')).json()
-  s = v.board
-  show(v)
-  bits('b8', 'b8', 'R', B8, [6])
-  bits('di', 'di', 'DI', DI, [1, 2, 4])
-  bits('e8', 'e8', 'R', E8)
+  await refresh()
+  document.getElementById('reset').onclick = () => call('reset', {}, 'Reset lỗi')
+  relays('b8', 'b8', B8, [6])
+  inputs()
   sliders('ai', AI)
+  links()
+  relays('e8', 'e8', E8)
   sliders('probe', PROBE)
-  const links = document.getElementById('links')
-  toggle(links, 'Đầu dò EC/pH', 'mất = không có số EC/pH', () => s.probe, (v) => { s.probe = v })
-  toggle(links, 'Board E8', 'địa chỉ Modbus 1', () => s.e8_link, (v) => { s.e8_link = v })
-  setInterval(() => fetch('api/state').then((r) => r.json()).then(show, () => show(null)), 1000)
+  if (s) paints.forEach((p) => p())
+  setInterval(refresh, 500)
 }
 main()
 </script>

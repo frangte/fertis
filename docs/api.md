@@ -35,7 +35,11 @@ type DeviceConfig = /* protocol.DeviceConfig: config_version, greenhouses[], dos
 type Recipe = { id: number; farm_id: number; name: string; dosing_pair: number; pre_s: number; dose_s: number; flush_s: number;
                 ec_min: number|null; ec_max: number|null; ph_min: number|null; ph_max: number|null; stop_on_ec: boolean }
 /* dosing_pair 0 = plain water: pre_s (1..7200) is the watering time; the server zeroes dose_s/flush_s, clears EC/pH and stop_on_ec. */
-type Schedule = { id: number; cluster_id: number; greenhouse_id: number; recipe_id: number; start_time: "HH:MM";
+// runs > 1: starts spread evenly from start_time to end_time, both included (06:00–16:00 × 5 → 06:00 08:30 11:00 13:30 16:00),
+// rounded to the minute; end_time > start_time (same day) and null when runs = 1. greenhouse_id null = every enabled
+// greenhouse of the cluster; they share the pump, so the planner runs them back to back.
+type Schedule = { id: number; cluster_id: number; greenhouse_id: number|null; recipe_id: number; start_time: "HH:MM";
+                  end_time: "HH:MM"|null; runs: number /* 1..24 */;
                   days_of_week: number[] /* ISO 1=Mon..7=Sun */; valid_from: "YYYY-MM-DD"|null; valid_to: "YYYY-MM-DD"|null; enabled: boolean }
 type JobState = "planned"|"synced"|"running"|"done"|"failed"|"missed"|"interrupted"|"cancelled"
 type Job = { id: string; schedule_id: number|null; cluster_id: number; greenhouse_id: number; greenhouse_no: number;
@@ -65,7 +69,10 @@ type TelemetryPoint = { ts: string; seq: number|null /* null for bucketed */; pr
 |---|---|---|---|
 | POST | `/auth/login` | `{username, password}` | same as `/me` + Set-Cookie |
 | POST | `/auth/logout` | – | `204` |
-| GET | `/me` | – | `{id, username, role, farm: {id, name} | null}` |
+| GET | `/me` | – | `{id, username, role, farm: {id, name} | null, telegram_bot: string /* the alert bot's @name, "" = Telegram off */, telegram_linked: boolean}` |
+| POST | `/me/telegram/link` | any role | `{url}`: a one-time `https://t.me/<bot>?start=<code>` (10 min). Pressing Start in it links the caller's Telegram chat; the bot then sends every new alarm of the caller's farm (superadmins: every farm). `503` no `TELEGRAM_BOT_TOKEN`; `502` Telegram unreachable |
+| POST | `/me/telegram/test` | any role | `204` sent; `400` not linked; `502` Telegram refused (body has its description); `503` no bot |
+| DELETE | `/me/telegram` | any role | `204` unlinked |
 | GET | `/users` | superadmin: all; admin: own farm | `{items: {id, username, role, farm_id, created_at}[]}` |
 | POST | `/users` | `{username, password (8..72), role, farm_id}`; an admin's users always go to its own farm and cannot be superadmin | `201 User`; `409` username taken |
 | PATCH | `/users/{id}` | `{password}` | `204` |
@@ -97,7 +104,8 @@ type TelemetryPoint = { ts: string; seq: number|null /* null for bucketed */; pr
 | GET/PATCH/DELETE | `/recipes/{id}` | | `Recipe` / `204` (`409` if jobs reference it) |
 | GET/POST | `/schedules` | `?cluster_id` or `?farm_id` / Schedule without id | list / `Schedule` |
 | GET/PATCH/DELETE | `/schedules/{id}` | | |
-| GET | `/schedules/preview` | `?farm_id&from&to` (default now → +48 h) | `{items: (Job & {conflict?: string})[], warnings: {job_id, kind: "shifted"|"overlap", message}[]}`. Same algorithm as the scheduler, so it includes pump-limit shifts. |
+| GET | `/schedules/preview` | `?farm_id&from&to` (default now → +48 h) | `{items: (Job & {conflict?: string; end_at: string})[], warnings: {job_id, kind: "shifted"|"overlap", message}[]}`. Same algorithm as the scheduler, so it includes pump-limit shifts. `conflict` (and a warning) only when another schedule or a running job is in the way: the greenhouses of one "all greenhouses" run waiting for each other are `shifted` without a conflict. `end_at` = start_at + estimated duration. |
+| POST | `/schedules/preview` | admin; `{schedule: Schedule without id, replace_id?: number, from, to}` (RFC3339, range ≤ 14 days) — the unsaved schedule is validated like POST `/schedules`, then planned with the farm's other schedules (`replace_id`, the one being edited, is left out). Nothing is stored. | same as GET; the draft's occurrences carry `draft: true` |
 | GET | `/jobs` | `?cluster_id&greenhouse_id&state&from&to&limit` | `{items: Job[]}` |
 | GET | `/jobs/{id}` | – | `{job: Job, steps: {step, ts}[], events: Event[], telemetry: TelemetryPoint[]}` (raw points inside [started_at−30 s, ended_at+30 s]) |
 | GET | `/alarms` | `?state=open|closed&severity&cluster_id` | `{items: Alarm[]}`. open = `cleared_at IS NULL OR acked_at IS NULL`. |

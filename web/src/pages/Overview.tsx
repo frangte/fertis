@@ -1,14 +1,12 @@
-import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { api } from '../api/client'
-import type { Label, OverviewCluster } from '../api/types'
+import type { OverviewCluster } from '../api/types'
 import { useLive } from '../live/store'
 import { useSubscription } from '../live/ws'
 import { useClusterSeries, useSeedLive } from '../live/hooks'
 import { Sparkline } from '../components/Sparkline'
-import { Dialog } from '../components/Dialog'
 import { FarmSelect, useFarm } from '../components/FarmSelect'
 import { useMe } from '../components/useMe'
 import { Icon } from '../components/Icon'
@@ -18,7 +16,7 @@ import { errorText, num } from '../format'
 export function Overview() {
   const { t } = useTranslation()
   const { farms, list, farm } = useFarm()
-  const { isSuper, canWrite } = useMe()
+  const { isSuper } = useMe()
 
   useSubscription(farm ? { farm_id: farm.id } : null)
 
@@ -27,75 +25,26 @@ export function Overview() {
       <FarmSelect />
 
       {farms.isSuccess && list.length === 0 && <p className="card text-slate-500">{t(isSuper ? 'farm.empty' : 'farm.emptyMember')}</p>}
-      {farm && <ClusterGrid farmId={farm.id} canWrite={canWrite} />}
+      {farm && <ClusterGrid farmId={farm.id} />}
     </div>
   )
 }
 
-/** The farm's clusters, grouped by label (unlabelled last); no headings while the farm has no labels. */
-function ClusterGrid({ farmId, canWrite }: { farmId: number; canWrite: boolean }) {
+/** The farm's clusters. */
+function ClusterGrid({ farmId }: { farmId: number }) {
   const { t } = useTranslation()
   const ov = useQuery({ queryKey: ['overview', farmId], queryFn: () => api.overview(farmId) })
-  const [labelsOpen, setLabelsOpen] = useState(false)
   if (ov.isPending) return <p className="text-slate-500">{t('common.loading')}</p>
   if (ov.isError) return <p className="text-red-600">{errorText(t, ov.error)}</p>
-  const { labels, clusters } = ov.data
-  const groups = [
-    ...labels.map((l) => ({ key: String(l.id), name: l.name, items: clusters.filter((c) => c.cluster.label_id === l.id) })),
-    { key: 'none', name: t('label.none'), items: clusters.filter((c) => !labels.some((l) => l.id === c.cluster.label_id)) },
-  ].filter((g) => g.items.length > 0)
+  const { clusters } = ov.data
   return (
     <section className="space-y-4">
-      <div className="flex items-end gap-2">
-        <h1 className="text-xl font-bold">{t('overview.clusters')}</h1>
-        {canWrite && <button className="btn-ghost ml-auto" onClick={() => setLabelsOpen(true)}>{t('label.manage')}</button>}
-      </div>
+      <h1 className="text-xl font-bold">{t('overview.clusters')}</h1>
       {clusters.length === 0 && <p className="card text-slate-500">{t('overview.noClusters')}</p>}
-      {groups.map((g) => (
-        <div key={g.key} className="space-y-2">
-          {labels.length > 0 && <h2 className="font-semibold text-slate-600">{g.name} <span className="font-normal text-slate-400">({g.items.length})</span></h2>}
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {g.items.map((c) => <ClusterCard key={c.cluster.id} item={c} />)}
-          </div>
-        </div>
-      ))}
-      <LabelsDialog open={labelsOpen} farmId={farmId} labels={labels} onClose={() => setLabelsOpen(false)} />
-    </section>
-  )
-}
-
-function LabelsDialog({ open, farmId, labels, onClose }: { open: boolean; farmId: number; labels: Label[]; onClose: () => void }) {
-  const { t } = useTranslation()
-  const qc = useQueryClient()
-  const [name, setName] = useState('')
-  const refresh = () => qc.invalidateQueries({ queryKey: ['overview', farmId] })
-  const add = useMutation({ mutationFn: () => api.createLabel(farmId, name.trim()), onSuccess: () => { setName(''); refresh() } })
-  const rename = useMutation({ mutationFn: (l: Label) => api.renameLabel(l.id, l.name), onSettled: refresh })
-  const del = useMutation({ mutationFn: (id: number) => api.deleteLabel(id), onSettled: refresh })
-  const err = add.error ?? rename.error ?? del.error
-  const submit = (e: FormEvent) => { e.preventDefault(); add.mutate() }
-  return (
-    <Dialog open={open} onClose={onClose} title={t('label.manage')}>
-      <div className="space-y-3">
-        <p className="text-sm text-slate-500">{t('label.hint')}</p>
-        <ul className="space-y-2">
-          {labels.map((l) => (
-            <li key={l.id} className="flex gap-2">
-              <input className="input" aria-label={t('label.name')} defaultValue={l.name}
-                onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== l.name) rename.mutate({ ...l, name: v }) }} />
-              <button className="btn-ghost text-red-700" onClick={() => del.mutate(l.id)}>{t('common.delete')}</button>
-            </li>
-          ))}
-          {labels.length === 0 && <li className="text-sm text-slate-500">{t('label.empty')}</li>}
-        </ul>
-        <form onSubmit={submit} className="flex gap-2">
-          <input className="input" aria-label={t('label.name')} placeholder={t('label.name')} required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
-          <button className="btn-primary" disabled={add.isPending}>+ {t('label.add')}</button>
-        </form>
-        {err && <p role="alert" className="text-sm text-red-600">{errorText(t, err)}</p>}
-        <div className="flex justify-end pt-2"><button className="btn-ghost" onClick={onClose}>{t('common.close')}</button></div>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {clusters.map((c) => <ClusterCard key={c.cluster.id} item={c} />)}
       </div>
-    </Dialog>
+    </section>
   )
 }
 

@@ -129,3 +129,55 @@ func TestRegenerationKeepsIDs(t *testing.T) {
 		t.Fatalf("got %d and %d", len(a), len(b))
 	}
 }
+
+func TestRunStarts(t *testing.T) {
+	h := time.Hour
+	for _, c := range []struct {
+		start, end time.Duration
+		runs       int
+		want       []time.Duration
+	}{
+		{6 * h, 16 * h, 5, []time.Duration{6 * h, 8*h + 30*time.Minute, 11 * h, 13*h + 30*time.Minute, 16 * h}},
+		{6 * h, 0, 1, []time.Duration{6 * h}},
+		{6 * h, 7 * h, 4, []time.Duration{6 * h, 6*h + 20*time.Minute, 6*h + 40*time.Minute, 7 * h}},
+	} {
+		if got := RunStarts(c.start, c.end, c.runs); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%v-%v x%d: got %v", c.start, c.end, c.runs, got)
+		}
+	}
+}
+
+func TestRepeatingOccurrences(t *testing.T) {
+	now := time.Date(2026, 12, 10, 5, 0, 0, 0, hcm)
+	d := def(1, 1, 1, 6*time.Hour, 113*time.Second)
+	d.EndTime, d.Runs = 16*time.Hour, 5
+	got := Plan(Input{From: now, To: now.Add(24 * time.Hour), Loc: hcm, Defs: []Def{d}})
+	if len(got) != 5 {
+		t.Fatalf("got %d placements", len(got))
+	}
+	ids := map[string]bool{}
+	for i, want := range []string{"06:00", "08:30", "11:00", "13:30", "16:00"} {
+		if g := got[i].Start.In(hcm).Format("15:04"); g != want {
+			t.Errorf("run %d at %s, want %s", i, g, want)
+		}
+		ids[got[i].JobID] = true
+	}
+	if len(ids) != 5 {
+		t.Error("job ids not unique")
+	}
+	// an "all greenhouses" schedule is one def per greenhouse: they share the pump, back to back,
+	// and waiting for a sibling is not a conflict; another schedule in the way still is
+	d2 := d
+	d2.GreenhouseNo, d2.GreenhouseID, d2.Runs, d2.EndTime = 2, 12, 1, 0
+	d.Runs, d.EndTime = 1, 0
+	p := Plan(Input{From: now, To: now.Add(24 * time.Hour), Loc: hcm, Defs: []Def{d, d2}})
+	if len(p) != 2 || p[1].Conflict != "" || !p[1].Start.Equal(p[0].Start.Add(113*time.Second)) {
+		t.Errorf("%+v", p)
+	}
+	d3 := d2
+	d3.ScheduleID, d3.GreenhouseNo, d3.GreenhouseID = d.ScheduleID+1, 3, 13
+	p = Plan(Input{From: now, To: now.Add(24 * time.Hour), Loc: hcm, Defs: []Def{d, d2, d3}})
+	if len(p) != 3 || p[2].Conflict != ConflictCluster || !p[2].Start.Equal(p[0].Start.Add(2*113*time.Second)) {
+		t.Errorf("%+v", p)
+	}
+}

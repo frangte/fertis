@@ -13,7 +13,7 @@
 # One id runs one way: naming it in one list stops it in the other.
 #   scripts/deploy.sh                      # HOST=sinbad DOMAIN=smartfarm.tinymap.live SIMS=3
 #   SIM_IDS="KINCONY-B8" scripts/deploy.sh # also simulate device KINCONY-B8
-#   BOARD_IDS="KINCONY-B8" scripts/deploy.sh # or run it as a hand-driven board demo
+#   BOARD_IDS="KINCONY-B8" scripts/deploy.sh # or run it as a board demo (same simulator, board page)
 set -euo pipefail
 HOST=${HOST:-sinbad}
 DOMAIN=${DOMAIN:-smartfarm.tinymap.live}
@@ -67,6 +67,8 @@ ENV
 )
 fi
 grep -q '^DEMO_PASS=' .env || echo "DEMO_PASS=$(openssl rand -hex 8)" >> .env
+# Shared Telegram alert bot: paste the @BotFather token here, then restart ferti (empty = off).
+grep -q '^TELEGRAM_BOT_TOKEN=' .env || echo 'TELEGRAM_BOT_TOKEN=' >> .env
 set -a; . ./.env; set +a
 
 # TimescaleDB must be preloaded: the one time it is added, Postgres restarts (every DB on it, a few seconds).
