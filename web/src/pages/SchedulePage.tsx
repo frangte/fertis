@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { api } from '../api/client'
@@ -9,16 +9,20 @@ import { Dialog } from '../components/Dialog'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { Icon } from '../components/Icon'
 import { useMe } from '../components/useMe'
-import { dayHm, errorText } from '../format'
+import { dayHm, errorText, hm } from '../format'
 import { warningText } from '../scheduleWarnings'
 import { useSubscription } from '../live/ws'
 import { ScheduleCalendar } from '../components/ScheduleCalendar'
-import { dateRange, defaultValidity, groupJobs, isoWeekday, previewRange, runTimes, spacing, weekRange, ymd } from '../scheduleWizard'
+import { jobColor } from '../components/Badge'
+import { dateRange, defaultValidity, groupJobs, isoWeekday, nextRunDay, notOver, previewRange, runTimes, spacing, weekRange, ymd } from '../scheduleWizard'
 
 const DAYS = [1, 2, 3, 4, 5, 6, 7]
 const hhmm = (s: string) => s.slice(0, 5) // server may send HH:MM:SS
 const dm = (date: string) => `${date.slice(8, 10)}/${date.slice(5, 7)}`
 const timesOf = (s: Pick<Schedule, 'start_time' | 'end_time' | 'runs'>) => runTimes(hhmm(s.start_time), s.end_time && hhmm(s.end_time), s.runs)
+// weekRange gives the same strings all day, so the query key is stable
+const previewQuery = (farmId: number | undefined, range: { from: string; to: string }) =>
+  ({ queryKey: ['preview', farmId, range.from], queryFn: () => api.preview(farmId!, range), enabled: !!farmId, refetchInterval: 60_000 })
 const chip = (on: boolean) => `flex min-h-11 cursor-pointer items-center justify-center rounded-xl border px-3 text-sm transition has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-emerald-600 sm:min-h-9 ${on ? 'border-emerald-600 bg-emerald-50 font-semibold text-emerald-800' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'}`
 
 export function SchedulePage() {
@@ -31,6 +35,7 @@ export function SchedulePage() {
   const ov = useQuery({ queryKey: ['overview', fid], queryFn: () => api.overview(fid!), enabled: !!fid })
   const schedules = useQuery({ queryKey: ['schedules', fid], queryFn: () => api.schedules(fid!), enabled: !!fid })
   const recipes = useQuery({ queryKey: ['recipes', fid], queryFn: () => api.recipes(fid!), enabled: !!fid })
+  const week = useQuery(previewQuery(fid, weekRange()))
   const [editing, setEditing] = useState<Schedule | 'new' | null>(null)
   const [onlyCluster, setOnlyCluster] = useState(0)
   const toggle = useMutation({
@@ -89,6 +94,8 @@ export function SchedulePage() {
         )}
         {list.map((s) => (
           <ScheduleCard key={s.id} s={s} where={where(s)} recipe={recipeById.get(s.recipe_id)?.name ?? `#${s.recipe_id}`}
+            day={s.greenhouse_id == null ? nextRunDay(week.data?.items ?? [], s.id) : null}
+            ghs={clusters.find((c) => c.id === s.cluster_id)?.greenhouses ?? []}
             onEdit={canWrite ? () => setEditing(s) : undefined}
             onToggle={canWrite ? () => toggle.mutate(s) : undefined} busy={toggle.isPending && toggle.variables?.id === s.id} />
         ))}
@@ -105,7 +112,9 @@ export function SchedulePage() {
 }
 
 /** One schedule as the farmer reads it: where, which recipe, the exact run times, which days, until when. */
-function ScheduleCard({ s, where, recipe, onEdit, onToggle, busy }: { s: Schedule; where: string; recipe: string; onEdit?: () => void; onToggle?: () => void; busy: boolean }) {
+function ScheduleCard({ s, where, recipe, day, ghs, onEdit, onToggle, busy }: {
+  s: Schedule; where: string; recipe: string; day: RunDay | null; ghs: Cluster['greenhouses']; onEdit?: () => void; onToggle?: () => void; busy: boolean
+}) {
   const { t } = useTranslation()
   const today = ymd(new Date())
   const status = !s.enabled ? 'paused' : s.valid_to && s.valid_to < today ? 'expired' : s.valid_from && s.valid_from > today ? 'upcoming' : 'active'
@@ -131,6 +140,7 @@ function ScheduleCard({ s, where, recipe, onEdit, onToggle, busy }: { s: Schedul
             {timesOf(s).map((x) => <li key={x} className="rounded-lg bg-emerald-50 px-2 py-1 text-sm font-semibold tabular-nums text-emerald-900 ring-1 ring-inset ring-emerald-200">{x}</li>)}
           </ul>
         </div>
+        {day && <GhStarts day={day} ghs={ghs} />}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600">
           <Weekdays days={s.days_of_week} />
           <span aria-hidden className="text-slate-300">•</span>
@@ -144,6 +154,50 @@ function ScheduleCard({ s, where, recipe, onEdit, onToggle, busy }: { s: Schedul
         </div>
       )}
     </article>
+  )
+}
+
+type RunDay = NonNullable<ReturnType<typeof nextRunDay>>
+
+/** An all-greenhouse schedule's next run day: when each greenhouse actually starts (they take turns on the cluster). */
+function GhStarts({ day, ghs }: { day: RunDay; ghs: Cluster['greenhouses'] }) {
+  const { t } = useTranslation()
+  const cols = ghs.filter((g) => day.runs.some((r) => r.byGh.has(g.id)))
+  return (
+    <div>
+      <p className="mb-1.5 text-xs text-slate-500">{t('schedule.ghStarts', { d: day.date === ymd(new Date()) ? t('schedule.today') : dm(day.date) })}</p>
+      <div className="overflow-x-auto">
+        <table className="text-sm tabular-nums">
+          <thead>
+            <tr className="text-xs text-slate-500">
+              <th scope="col" className="py-1 pr-3 text-left font-normal">{t('schedule.runAt')}</th>
+              {cols.map((g) => <th key={g.id} scope="col" className="px-1 py-1 text-left font-medium">{g.name}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {day.runs.map((r) => (
+              <tr key={r.at} className="border-t border-slate-100">
+                <th scope="row" className="py-1 pr-3 text-left font-normal text-slate-500">{hm(r.at)}</th>
+                {cols.map((g) => {
+                  const j = r.byGh.get(g.id)
+                  if (!j) return <td key={g.id} className="px-1 py-1 text-slate-300">—</td>
+                  const over = !notOver(j)
+                  // amber = pushed back by another schedule; a finished run shows its real start in its state's color
+                  const cls = over ? `rounded-md ${jobColor[j.state]}` : j.conflict ? 'text-amber-700' : 'text-emerald-900'
+                  return (
+                    <td key={g.id} className="px-1 py-0.5">
+                      <span className={`inline-block px-1.5 py-0.5 font-semibold ${cls}`}>
+                        {hm(j.started_at ?? j.start_at)}{over && <span className="sr-only"> · {t(`jobState.${j.state}`, j.state)}</span>}
+                      </span>
+                    </td>
+                  )
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
   )
 }
 
@@ -187,11 +241,14 @@ function Warnings({ warnings, text }: { warnings: PreviewWarning[]; text: (w: Pr
   )
 }
 
-/** The next 7 days as a calendar: today → +6 days, one tab per greenhouse; past runs show how they went. */
+/** A week as a calendar, one tab per greenhouse: the next 7 days, or the last 7 as a log of how each run went. */
 function WeekSection({ farmId, clusters, onPick }: { farmId: number; clusters: Cluster[]; onPick?: (j: PreviewJob) => void }) {
   const { t } = useTranslation()
-  const range = weekRange() // same strings all day, so the query key is stable
-  const q = useQuery({ queryKey: ['preview', farmId, range.from], queryFn: () => api.preview(farmId, range), refetchInterval: 60_000 })
+  const navigate = useNavigate()
+  const [past, setPast] = useState(false)
+  const range = weekRange(new Date(), past)
+  const q = useQuery(previewQuery(farmId, range))
+  const pick = past ? (j: PreviewJob) => navigate(`/jobs/${encodeURIComponent(j.id)}`) : onPick
   const items = q.data?.items ?? []
   const byId = new Map(items.map((j) => [j.id, j]))
   const who = (clusterId: number, ghNo: number) => {
@@ -206,9 +263,19 @@ function WeekSection({ farmId, clusters, onPick }: { farmId: number; clusters: C
 
   return (
     <section className="card space-y-3" aria-labelledby="s-week">
-      <div>
-        <h2 id="s-week" className="font-semibold">{t('schedule.week')}</h2>
-        {onPick && !!items.length && <p className="text-xs text-slate-500">{t('schedule.weekHint')}</p>}
+      <div className="flex flex-wrap items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <h2 id="s-week" className="font-semibold">{t(past ? 'schedule.pastWeek' : 'schedule.week')}</h2>
+          {pick && !!items.length && <p className="text-xs text-slate-500">{t(past ? 'schedule.pastHint' : 'schedule.weekHint')}</p>}
+        </div>
+        <div role="radiogroup" aria-labelledby="s-week" className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1">
+          {[false, true].map((p) => (
+            <label key={String(p)} className={`flex min-h-10 cursor-pointer items-center justify-center rounded-lg px-3 text-sm transition has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-emerald-600 sm:min-h-8 ${past === p ? 'bg-white font-semibold text-emerald-800 shadow-sm' : 'text-slate-600'}`}>
+              <input type="radio" name="s-week-range" className="sr-only" checked={past === p} onChange={() => setPast(p)} />
+              {t(p ? 'schedule.tabPast' : 'schedule.tabNext')}
+            </label>
+          ))}
+        </div>
       </div>
       {q.isError && <p role="alert" className="text-sm text-red-600">{errorText(t, q.error)}</p>}
       <Warnings warnings={q.data?.warnings ?? []} text={(w) => {
@@ -216,8 +283,8 @@ function WeekSection({ farmId, clusters, onPick }: { farmId: number; clusters: C
         const txt = warningText(w, j, j ? who(j.cluster_id, j.greenhouse_no) : '', dayHm)
         return 'raw' in txt ? txt.raw : t(txt.key, txt.params)
       }} />
-      {q.isSuccess && !items.length && <p className="text-sm text-slate-500">{t('schedule.previewEmpty')}</p>}
-      {q.isSuccess && !!items.length && <ScheduleCalendar greenhouses={ghs} dates={dates} jobs={jobs} onPick={onPick} />}
+      {q.isSuccess && !items.length && <p className="text-sm text-slate-500">{t(past ? 'schedule.pastEmpty' : 'schedule.previewEmpty')}</p>}
+      {q.isSuccess && !!items.length && <ScheduleCalendar greenhouses={ghs} dates={dates} jobs={jobs} onPick={pick} />}
     </section>
   )
 }

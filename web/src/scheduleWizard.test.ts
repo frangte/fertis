@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PreviewJob } from './api/types'
-import { dateRange, defaultValidity, groupJobs, isoWeekday, previewRange, runTimes, spacing, weekRange } from './scheduleWizard'
+import { dateRange, defaultValidity, groupJobs, isoWeekday, nextRunDay, previewRange, runTimes, spacing, weekRange } from './scheduleWizard'
 
 describe('runTimes', () => {
   it('lists every start like the server, rounded to the minute', () => {
@@ -76,4 +76,35 @@ it('weekRange is today 00:00 → 7 days later, local', () => {
   const w = weekRange(new Date(2026, 11, 16, 15, 30))
   expect(dateRange(w.from, w.to)).toEqual(['2026-12-16', '2026-12-17', '2026-12-18', '2026-12-19', '2026-12-20', '2026-12-21', '2026-12-22'])
   expect(new Date(w.from).getHours()).toBe(0)
+})
+
+it('weekRange past is the 7 days ending today', () => {
+  const w = weekRange(new Date(2026, 11, 16, 15, 30), true)
+  expect(dateRange(w.from, w.to)).toEqual(['2026-12-10', '2026-12-11', '2026-12-12', '2026-12-13', '2026-12-14', '2026-12-15', '2026-12-16'])
+})
+
+describe('nextRunDay', () => {
+  const at = (d: number, h: number, m = 0) => new Date(2026, 11, d, h, m).toISOString()
+  const pj = (id: string, gh: number, planned: string, start: string, state = 'planned', schedule_id = 1) =>
+    ({ id, schedule_id, greenhouse_id: gh, planned_start_at: planned, start_at: start, state }) as unknown as PreviewJob
+  it('groups the first day with a run not over by run, then greenhouse', () => {
+    const items = [
+      pj('a', 1, at(17, 6), at(17, 6), 'done'), // yesterday, all over
+      pj('b', 1, at(18, 6), at(18, 6), 'done'),
+      pj('c', 2, at(18, 6), at(18, 6, 12)),
+      pj('x', 1, at(18, 6), at(18, 7), 'planned', 2), // another schedule
+      pj('d', 1, at(18, 12), at(18, 12)),
+      pj('e', 1, at(19, 6), at(19, 6)),
+    ]
+    const day = nextRunDay(items, 1)!
+    expect(day.date).toBe('2026-12-18')
+    expect(day.runs.map((r) => [r.at, [...r.byGh.values()].map((j) => j.id)])).toEqual([[at(18, 6), ['b', 'c']], [at(18, 12), ['d']]])
+  })
+  it('treats one instant written with two offsets as one run', () => {
+    const z = at(18, 6), off = z.replace('Z', '+00:00')
+    expect(nextRunDay([pj('b', 1, z, z), pj('c', 2, off, at(18, 6, 12))], 1)!.runs).toHaveLength(1)
+  })
+  it('is null when every run is over', () => {
+    expect(nextRunDay([pj('a', 1, at(17, 6), at(17, 6), 'missed')], 1)).toBeNull()
+  })
 })

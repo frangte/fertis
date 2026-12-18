@@ -59,7 +59,7 @@ export function ScheduleCalendar({ greenhouses, dates, jobs, runsOn, onPick }: P
                   const color = future ? (j.conflict ? 'bg-amber-100 text-amber-900' : 'bg-white text-emerald-900 ring-1 ring-inset ring-emerald-200') : jobColor[j.state]
                   const body = (
                     <>
-                      {hm(j.start_at)}–{hm(j.end_at)}
+                      {future ? <>{hm(j.start_at)}–{hm(j.end_at)}</> : <>{hm(j.started_at ?? j.start_at)}–{hm(j.ended_at ?? j.end_at)}</>}
                       {!future && <span className="block text-[11px]">{t(`jobState.${j.state}`, j.state)}</span>}
                       {future && j.shifted && <span className="block text-[11px]">{t('schedule.shiftedShort', { from: hm(j.planned_start_at) })}</span>}
                     </>
