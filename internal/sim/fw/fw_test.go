@@ -513,6 +513,49 @@ func TestScheduleLateStartAfterClockJump(t *testing.T) {
 	}
 }
 
+// Greenhouses of one run follow each other as each really ends: earliest_at lets the
+// next one start when the pump frees up, long before the server's estimated start_at.
+func TestScheduleChainsOnEarliestAt(t *testing.T) {
+	r := newRig(t)
+	run := r.clk.t.Add(10 * time.Second)
+	j1 := mkJob("j-g1", 1, 1, 1, 2, 1)
+	j1.StartAt = protocol.TP(run)
+	j2 := mkJob("j-g2", 2, 1, 1, 2, 1)
+	j2.StartAt, j2.EarliestAt = protocol.TP(run.Add(3*time.Minute)), protocol.TP(run)
+	r.cmd(protocol.Cmd{Type: protocol.CmdSyncSchedule, ScheduleVersion: 1, Jobs: []protocol.ScheduleJob{j1, j2}})
+	r.tick(9 * time.Second)
+	if r.c.job != nil {
+		t.Fatalf("started before the run's time: %s", r.c.job.JobID)
+	}
+	r.until(func() bool { return r.c.job != nil }, 2*time.Second, "first greenhouse")
+	if r.c.job.JobID != "j-g1" {
+		t.Fatalf("list order broken: %s first", r.c.job.JobID)
+	}
+	r.until(func() bool { return r.c.job != nil && r.c.job.JobID == "j-g2" }, time.Minute, "second greenhouse right after the first")
+	if !r.clk.t.Before(j2.StartAt.Time) {
+		t.Fatal("second greenhouse waited for its estimate")
+	}
+	if d := r.lastJobDone(); d.Result != protocol.JobDone {
+		t.Fatalf("first greenhouse: %+v", d)
+	}
+}
+
+// An earliest_at that came while unpowered is ignored: the job keeps its start_at.
+func TestEarliestAtBeforeBootKeepsStartAt(t *testing.T) {
+	r := newRig(t)
+	j := mkJob("j-g2", 2, 1, 1, 2, 1)
+	j.StartAt, j.EarliestAt = protocol.TP(r.clk.t.Add(20*time.Second)), protocol.TP(t0.Add(-time.Minute))
+	r.cmd(protocol.Cmd{Type: protocol.CmdSyncSchedule, ScheduleVersion: 1, Jobs: []protocol.ScheduleJob{j}})
+	r.tick(19 * time.Second)
+	if r.c.job != nil {
+		t.Fatal("started at boot on an earliest_at from before boot")
+	}
+	r.tick(1100 * time.Millisecond)
+	if r.c.job == nil {
+		t.Fatal("did not start at start_at")
+	}
+}
+
 // A transient wait (busy) is capped at start_at + 5 min: no start after that.
 func TestScheduleTransientWaitCapped(t *testing.T) {
 	r := newRig(t)

@@ -66,11 +66,17 @@ func (s *Syncer) SendSchedule(ctx context.Context, deviceID string, wait time.Du
 	}
 	jobs := make([]protocol.ScheduleJob, 0, len(rows))
 	for _, r := range rows {
-		jobs = append(jobs, protocol.ScheduleJob{
+		j := protocol.ScheduleJob{
 			JobID: r.ID, StartAt: protocol.TP(r.StartAt), Greenhouse: int(r.GreenhouseNo), DosingPair: int(r.DosingPair),
 			PreS: int(r.PreS), DoseS: int(r.DoseS), FlushS: int(r.FlushS),
 			ECMin: r.EcMin, ECMax: r.EcMax, PHMin: r.PhMin, PHMax: r.PhMax, StopOnEC: r.StopOnEc,
-		})
+		}
+		// Pushed back behind a sibling greenhouse or another job: start_at is only an estimate,
+		// so the device starts it as soon as the pump frees up, never before its planned time.
+		if r.PlannedStartAt.Before(r.StartAt) {
+			j.EarliestAt = protocol.TP(r.PlannedStartAt)
+		}
+		jobs = append(jobs, j)
 	}
 	// Jobs become `synced` in Scheduler.OnAck, which also catches acks that arrive after wait.
 	return s.Bus.Send(ctx, deviceID, protocol.Cmd{Type: protocol.CmdSyncSchedule, ScheduleVersion: c.ScheduleVersion, Jobs: jobs}, wait)

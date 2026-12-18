@@ -369,9 +369,13 @@ const (
 
 // ScheduleJob is one job as the device stores and runs it. The EC/pH bounds
 // are the recipe thresholds the device needs for the EC/pH interlock.
+// EarliestAt (optional, before StartAt): the job may start from there as soon as the
+// pump is free, in list order; StartAt is then the server's estimate and the 5-min
+// start grace still counts from it.
 type ScheduleJob struct {
 	JobID      string   `json:"job_id"`
 	StartAt    *Time    `json:"start_at,omitempty"` // nil for run_now (start immediately)
+	EarliestAt *Time    `json:"earliest_at,omitempty"`
 	Greenhouse int      `json:"greenhouse"`
 	DosingPair int      `json:"dosing_pair"`
 	PreS       int      `json:"pre_s"`
